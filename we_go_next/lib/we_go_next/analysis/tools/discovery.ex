@@ -27,10 +27,35 @@ defmodule WeGoNext.Analysis.Tools.Discovery do
       rows = candidates(ids)
       dims = Repo.all(from(d in DimEncounter, where: d.id in ^ids)) |> Map.new(&{&1.id, &1})
       path = ReadModel.log(session).file_path
-      bronze = bronze(rows, dims, path)
-      pairs = pairs(rows, pulls, bronze)
-      Result.page(pairs, args, {name(), session.id})
+      ranked = rank(rows)
+
+      Result.page_with(ranked, args, {name(), session.id}, &prepare(&1, pulls, dims, path))
     end
+  end
+
+  defp prepare(remaining, pulls, dims, path) do
+    # Enrich a bounded batch after applying the cursor. Batch spells share
+    # one bronze pass per pull, rather than rescanning for every candidate.
+    remaining
+    |> Stream.chunk_every(16)
+    |> Stream.flat_map(&prepare_batch(&1, pulls, dims, path))
+  end
+
+  defp prepare_batch(batch, pulls, dims, path) do
+    pulls_by_id = Map.new(pulls, &{&1.pull_id, &1})
+    candidates = Enum.uniq_by(batch, &elem(&1, 0))
+    hits = Enum.flat_map(candidates, &elem(&1, 1))
+    bronze = bronze(hits, dims, path)
+
+    summaries =
+      Map.new(candidates, fn {spell, hits, rank, _} ->
+        {spell, summary(spell, hits, rank, length(pulls), bronze)}
+      end)
+
+    Enum.map(batch, fn {spell, _, _, hit} ->
+      {Map.put(summaries[spell], :pull_id, hit.pull_id),
+       evidence(hit, pulls_by_id[hit.pull_id], bronze[hit.pull_id])}
+    end)
   end
 
   defp scope(nil, session),
@@ -59,21 +84,28 @@ defmodule WeGoNext.Analysis.Tools.Discovery do
           WHEN e.difficulty_id = 15 THEN ARRAY[14,15]
           ELSE ARRAY[14,15,16] END))))
       WHERE e.id = ANY($1)
+    ), damage AS MATERIALIZED (
+      SELECT d.encounter_dim_id, d.spell_id, min(d.spell_name) AS spell_name,
+        sum(d.amount)::bigint AS damage, count(*) AS hits,
+        array_agg(DISTINCT d.target_guid) AS players,
+        min(d.occurred_at_ms_into_fight) AS first_hit,
+        max(d.occurred_at_ms_into_fight) AS last_hit,
+        count(DISTINCT d.target_guid) AS player_count
+      FROM silver.damage_taken_event d
+      WHERE d.encounter_dim_id = ANY($1) AND d.spell_id > 0
+        AND d.target_guid LIKE 'Player-%'
+      GROUP BY d.encounter_dim_id, d.spell_id
     )
-    SELECT d.encounter_dim_id, d.spell_id, min(d.spell_name), sum(d.amount)::bigint,
-      count(*), array_agg(DISTINCT d.target_guid), min(d.occurred_at_ms_into_fight),
-      max(d.occurred_at_ms_into_fight), count(DISTINCT d.target_guid),
+    SELECT d.encounter_dim_id, d.spell_id, d.spell_name, d.damage,
+      d.hits, d.players, d.first_hit, d.last_hit, d.player_count,
       (SELECT count(*) FROM silver.death x WHERE x.encounter_dim_id = d.encounter_dim_id
         AND x.killing_blow_spell_id = d.spell_id),
       (SELECT count(*) FROM silver.player_info p WHERE p.encounter_dim_id = d.encounter_dim_id)
-    FROM silver.damage_taken_event d
-    WHERE d.encounter_dim_id = ANY($1) AND d.spell_id > 0
-      AND d.target_guid LIKE 'Player-%'
-      AND NOT EXISTS (SELECT 1 FROM covered c WHERE c.pull_id = d.encounter_dim_id
+    FROM damage d
+    WHERE NOT EXISTS (SELECT 1 FROM covered c WHERE c.pull_id = d.encounter_dim_id
         AND (c.spell_id = d.spell_id
           OR c.threshold->'impact_spell_ids' @> to_jsonb(d.spell_id)
           OR c.threshold->'hit_debuff_spell_ids' @> to_jsonb(d.spell_id)))
-    GROUP BY d.encounter_dim_id, d.spell_id
     """
 
     Repo.query!(sql, [ids]).rows
@@ -97,27 +129,25 @@ defmodule WeGoNext.Analysis.Tools.Discovery do
   defp bronze(rows, dims, path) do
     rows
     |> Enum.group_by(& &1.pull_id)
-    |> Map.new(fn {id, hits} ->
-      {id, DiscoveryBronze.read(path, dims[id], Enum.map(hits, & &1.spell_id))}
-    end)
+    |> Task.async_stream(
+      fn {id, hits} ->
+        {id, DiscoveryBronze.read(path, dims[id], Enum.map(hits, & &1.spell_id))}
+      end,
+      max_concurrency: 4,
+      timeout: :infinity
+    )
+    |> Map.new(fn {:ok, result} -> result end)
   end
 
-  defp pairs(rows, pulls, bronze) do
-    pulls_by_id = Map.new(pulls, &{&1.pull_id, &1})
-
+  defp rank(rows) do
     rows
     |> Enum.group_by(& &1.spell_id)
     |> Enum.sort_by(fn {spell, hits} -> {-Enum.sum_by(hits, & &1.damage), spell} end)
     |> Enum.with_index(1)
     |> Enum.flat_map(fn {{spell, hits}, rank} ->
-      summary = summary(spell, hits, rank, length(pulls), bronze)
-
       hits
       |> Enum.sort_by(& &1.pull_id)
-      |> Enum.map(fn hit ->
-        {Map.put(summary, :pull_id, hit.pull_id),
-         evidence(hit, pulls_by_id[hit.pull_id], bronze[hit.pull_id])}
-      end)
+      |> Enum.map(&{spell, hits, rank, &1})
     end)
   end
 

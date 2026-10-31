@@ -312,6 +312,22 @@ pub fn parse_events_filtered(file_path_term: beam.term, start_byte_term: beam.te
             if (parse_event_line(env, line, start_us)) |event| {
                 var with_offset: e.ErlNifTerm = undefined;
                 _ = e.enif_make_map_put(env, event.v, e.enif_make_atom(env, "byte_offset"), beam.make(start_byte + line_start, .{}).v, &with_offset);
+                // The filtered read already owns this line. Preserve the optional
+                // Forever damage suffix here; discovery must not pread per hit.
+                const event_type = event_type_from_line(line);
+                if (std.mem.eql(u8, event_type, "SPELL_DAMAGE") or
+                    std.mem.eql(u8, event_type, "SPELL_PERIODIC_DAMAGE") or
+                    std.mem.eql(u8, event_type, "RANGE_DAMAGE"))
+                {
+                    if (std.mem.lastIndexOfScalar(u8, line, ',')) |comma| {
+                        const suffix = line[comma + 1 ..];
+                        if (std.mem.eql(u8, suffix, "ST") or std.mem.eql(u8, suffix, "AOE")) {
+                            var with_suffix: e.ErlNifTerm = undefined;
+                            _ = e.enif_make_map_put(env, with_offset, e.enif_make_atom(env, "damage_suffix"), beam.make(suffix, .{}).v, &with_suffix);
+                            with_offset = with_suffix;
+                        }
+                    }
+                }
                 events = e.enif_make_list_cell(env, with_offset, events);
             }
         }
@@ -341,6 +357,12 @@ fn matches_string(values: []const []const u8, value: []const u8) bool {
         if (std.mem.eql(u8, candidate, value)) return true;
     }
     return false;
+}
+
+fn event_type_from_line(line: []const u8) []const u8 {
+    const start = find_double_space(line) orelse return "";
+    var pos: usize = 0;
+    return next_csv_field(line[start..], &pos);
 }
 
 fn line_matches(line: []const u8, filters: EventFilters, start_us: i128) bool {

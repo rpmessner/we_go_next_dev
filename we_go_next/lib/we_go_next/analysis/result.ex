@@ -4,14 +4,26 @@ defmodule WeGoNext.Analysis.Result do
   def cap, do: @cap
 
   def page(rows, args, scope, render \\ &Function.identity/1, cap \\ @cap) do
-    fingerprint =
-      :crypto.hash(:sha256, :erlang.term_to_binary({scope, Map.delete(args, "cursor")}))
-      |> Base.url_encode64(padding: false)
+    fingerprint = fingerprint(args, scope)
 
     with {:ok, offset} <- offset(args["cursor"], fingerprint) do
-      remaining = Enum.drop(rows, offset)
-      fit(remaining, [], offset, fingerprint, render, cap)
+      fit(Enum.drop(rows, offset), [], offset, fingerprint, render, cap)
     end
+  end
+
+  @doc "Prepare only rows after the cursor, lazily; preparation must preserve row order/count."
+  def page_with(rows, args, scope, prepare, render \\ &Function.identity/1, cap \\ @cap) do
+    fingerprint = fingerprint(args, scope)
+
+    with {:ok, offset} <- offset(args["cursor"], fingerprint) do
+      remaining = rows |> Stream.drop(offset) |> prepare.()
+      fit_lazy(remaining, offset, fingerprint, render, cap)
+    end
+  end
+
+  defp fingerprint(args, scope) do
+    :crypto.hash(:sha256, :erlang.term_to_binary({scope, Map.delete(args, "cursor")}))
+    |> Base.url_encode64(padding: false)
   end
 
   defp offset(nil, _fingerprint), do: {:ok, 0}
@@ -46,6 +58,32 @@ defmodule WeGoNext.Analysis.Result do
       end
     end
   end
+
+  defp fit_lazy(rows, offset, fingerprint, render, cap) do
+    # Stop enumeration at the cap, including one overflow row. Never eagerly
+    # materialize the rest of an expensive evidence stream.
+    rows
+    |> Enum.reduce_while([], fn row, accepted ->
+      candidate = accepted ++ [row]
+      next = cursor(offset + length(candidate), fingerprint)
+
+      if byte_size(Jason.encode!(envelope(candidate, render, true, next))) <= cap do
+        {:cont, candidate}
+      else
+        {:halt, overflow(accepted, offset, fingerprint, render, cap)}
+      end
+    end)
+    |> case do
+      rows when is_list(rows) -> finish(rows, render, false, nil, cap)
+      result -> result
+    end
+  end
+
+  defp overflow([], _offset, _fingerprint, _render, _cap),
+    do: {:error, "A single result row exceeds the Tool result cap"}
+
+  defp overflow(accepted, offset, fingerprint, render, cap),
+    do: finish(accepted, render, true, cursor(offset + length(accepted), fingerprint), cap)
 
   defp finish(rows, render, truncated, cursor, cap) do
     result = envelope(rows, render, truncated, cursor)

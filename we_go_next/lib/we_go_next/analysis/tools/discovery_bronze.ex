@@ -30,7 +30,7 @@ defmodule WeGoNext.Analysis.Tools.DiscoveryBronze do
                  spell_ids: spells,
                  event_types: ["SPELL_CAST_SUCCESS" | @damage]
                }) do
-          {:ok, summarize(events, file, finish)}
+          {:ok, summarize(events)}
         else
           _ -> {:error, :invalid_bronze_range}
         end
@@ -42,7 +42,7 @@ defmodule WeGoNext.Analysis.Tools.DiscoveryBronze do
 
   def read(_, _, _), do: {:error, :missing_bronze_range}
 
-  defp summarize(events, file, finish) do
+  defp summarize(events) do
     casts =
       events
       |> Enum.filter(&(&1.type == "SPELL_CAST_SUCCESS"))
@@ -51,11 +51,11 @@ defmodule WeGoNext.Analysis.Tools.DiscoveryBronze do
     events
     |> Enum.filter(&(&1.type in @damage and String.starts_with?(&1.target_guid, "Player-")))
     |> Enum.group_by(& &1.spell_id)
-    |> Map.new(fn {spell, hits} -> {spell, summarize_spell(hits, casts, file, finish)} end)
+    |> Map.new(fn {spell, hits} -> {spell, summarize_spell(hits, casts)} end)
   end
 
-  defp summarize_spell(hits, casts, file, finish) do
-    suffixes = Enum.frequencies_by(hits, &suffix(file, &1.byte_offset, finish))
+  defp summarize_spell(hits, casts) do
+    suffixes = Enum.frequencies_by(hits, & &1[:damage_suffix])
     matched = Enum.group_by(hits, &match_cast(&1, casts)) |> Map.delete(nil)
     sample = matched |> Map.keys() |> Enum.sort() |> List.first()
 
@@ -73,19 +73,6 @@ defmodule WeGoNext.Analysis.Tools.DiscoveryBronze do
       matched_hits: matched |> Map.values() |> Enum.sum_by(&length/1),
       cast_sample: cast_sample(sample)
     })
-  end
-
-  # Read only the selected hit's line, not another full bronze pass. Damage
-  # lines are short; an overlong/truncated line is unknown, never guessed.
-  defp suffix(file, offset, finish) do
-    with {:ok, bytes} <- :file.pread(file, offset, min(2048, finish - offset)),
-         [line, _] <- String.split(bytes, "\n", parts: 2),
-         value when value in ["ST", "AOE"] <-
-           line |> String.trim_trailing("\r") |> String.split(",") |> List.last() do
-      value
-    else
-      _ -> nil
-    end
   end
 
   defp match_cast(%{type: "SPELL_PERIODIC_DAMAGE"}, _), do: nil

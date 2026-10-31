@@ -7,7 +7,8 @@ defmodule WeGoNext.CombatLogParser do
   - `parse_events/4` - Parse all events within an encounter's byte range
   - `parse_events_filtered/5` - Read a bronze slice, rejecting non-matching
     lines before constructing Erlang terms; each event adds `:byte_offset`
-    (the absolute file offset of its line).
+    (the absolute file offset of its line). Damage events also carry
+    `:damage_suffix` when the line ends in `ST` or `AOE`; absent means unknown.
 
   The filtered entry point takes the same first four arguments as `parse_events/4`
   and an atom-keyed filter map. Optional `:event_types`, `:source_guids`,
