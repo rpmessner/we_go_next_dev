@@ -56,6 +56,45 @@ silver target/spell aggregate per nonempty class (ties by target GUID, then
 spell id). These are bounded samples, not a complete spell breakdown. Compact
 player rows paginate with the normal scoped cursor and 8,192-byte envelope cap.
 
+## Discovery
+
+`discovery(pulls?, night?)` ranks player-damage spells with no active catalog
+mechanic in the requested session-log scope. Omit both filters for the whole log;
+`night` is a UTC date, intersected with `pulls` when both are supplied. Ranking is
+total silver damage descending, then spell id. It does not infer avoidability or
+write catalog rules. Melee/environmental synthetic spell id 0 is not a candidate.
+
+Coverage is per pull: active `gold.dim_mechanic_criterion`, boss, inherited
+difficulty and inclusive/exclusive validity windows, including linked cone
+impact and hit-debuff spell ids. An inactive or out-of-scope mechanic does not
+hide a spell. A partly covered spell's totals count only its uncovered pulls.
+
+Each data row is a candidate/pull citation and repeats the candidate's scope-wide
+rank, damage, hits, distinct players, recurrence and killing-blow count. Do not
+sum these repeated totals. Evidence gives per-pull totals, roster size, pull start
+and first/last hit milliseconds. These are observations, not a claim that all
+silver projections are fresh; use `session_context` for freshness diagnostics.
+
+Silver lacks suffixes and casts. A filtered bronze parse enriches the candidate
+spells only; selected-line reads recover `ST`/`AOE`. Shares use all bronze hits,
+including unknown suffixes, as the denominator. Missing bronze or a silver/bronze
+hit-count mismatch makes scope-wide shares null and `bronze_complete` false.
+`bronze_hits` and `matched_hits` then describe only the available observations.
+
+Cast matching is deliberately conservative: a direct hit must have exactly one
+same-source/same-spell `SPELL_CAST_SUCCESS` in the preceding 1,000 ms and file
+order. Periodic hits remain unmatched. `targets_per_cast` gives min/max/mean
+distinct targets over matched casts only, null when none match; `cast_sample`
+cites one original byte offset and timestamp. Separate `hit_cluster_targets`
+groups same-source, exact-timestamp hits; a cluster is **not** a proven cast.
+Neither suffix nor sparsity establishes mechanic intent. The Sept 6 log has
+no same-spell success casts for Fumes, Venom or Spit, so their cast sparsity is
+unknown even though hit spread and recurrence are measurable.
+
+Rows paginate without dropping pull citations under the normal 8,192-byte cap.
+The executor retains the five-second deadline, read-only transaction and audit
+recording. No new lifecycle, schema, cache or gold fact is introduced.
+
 ## Wipe-cause Promotion
 
 `wipe_cause(pulls)` reads only `gold.fact_wipe_cause` and freshness metadata.

@@ -1,0 +1,34 @@
+{
+  "1294976": {
+    "damage": 9569716,
+    "hits": 184,
+    "players": 23,
+    "suffixes": {
+      "AOE": 184
+    }
+  },
+  "1290480": {
+    "damage": 872350,
+    "hits": 184,
+    "players": 23,
+    "suffixes": {
+      "ST": 184
+    }
+  },
+  "1293295": {
+    "damage": 37082626,
+    "hits": 147,
+    "players": 23,
+    "suffixes": {
+      "AOE": 147
+    }
+  },
+  "1306876": {
+    "damage": 14093452,
+    "hits": 54,
+    "players": 22,
+    "suffixes": {
+      "AOE": 54
+    }
+  }
+}
