@@ -18,6 +18,29 @@ defmodule WeGoNext.CombatLogParserFilteredTest do
     File.close(file)
   end
 
+  test "filtered damage carries ST/AOE without a second file read" do
+    fixture = Path.expand("../fixtures/analysis_discovery_sept6.txt", __DIR__)
+
+    assert {:ok, events} =
+             Parser.parse_events_filtered(fixture, 0, File.stat!(fixture).size, @timestamp, %{})
+
+    damage = Enum.filter(events, &(&1.type in ["SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE"]))
+    assert Enum.any?(damage, &(&1[:damage_suffix] == "ST"))
+    assert Enum.any?(damage, &(&1[:damage_suffix] == "AOE"))
+    path = Path.join(System.tmp_dir!(), "suffix-#{System.unique_integer([:positive])}.txt")
+    content = File.read!(@path) |> String.replace(~r/,(ST|AOE)\r?\n/, "\r\n")
+    File.write!(path, content)
+    on_exit(fn -> File.rm!(path) end)
+
+    assert {:ok, stock} =
+             Parser.parse_events_filtered(path, 0, byte_size(content), @timestamp, %{
+               event_types: ["SPELL_DAMAGE"]
+             })
+
+    assert stock != []
+    assert Enum.all?(stock, &is_nil(&1[:damage_suffix]))
+  end
+
   test "source GUID matches only the source, not the advanced owner GUID" do
     assert {:ok, [event]} = parse(%{source_guids: ["Player-1175-0FF05A1A"]})
     assert event.type == "SPELL_SUMMON"
@@ -78,7 +101,7 @@ defmodule WeGoNext.CombatLogParserFilteredTest do
       assert {:ok, all} = Parser.parse_events(path, 0, size, @timestamp)
       assert all != []
       assert {:ok, unfiltered} = Parser.parse_events_filtered(path, 0, size, @timestamp, %{})
-      assert Enum.map(unfiltered, &Map.delete(&1, :byte_offset)) == all
+      assert Enum.map(unfiltered, &Map.drop(&1, [:byte_offset, :damage_suffix])) == all
       refute Enum.any?(all, &Map.has_key?(&1, :byte_offset))
 
       sample = Enum.find(all, &Map.has_key?(&1, :spell_id))
@@ -99,7 +122,7 @@ defmodule WeGoNext.CombatLogParserFilteredTest do
           ] do
         expected = Enum.filter(all, &matches?(&1, filters))
         assert {:ok, events} = Parser.parse_events_filtered(path, 0, size, @timestamp, filters)
-        assert Enum.map(events, &Map.delete(&1, :byte_offset)) == expected
+        assert Enum.map(events, &Map.drop(&1, [:byte_offset, :damage_suffix])) == expected
         assert Enum.map(events, & &1.byte_offset) == Enum.sort(Enum.map(events, & &1.byte_offset))
       end
     end

@@ -76,7 +76,8 @@ and first/last hit milliseconds. These are observations, not a claim that all
 silver projections are fresh; use `session_context` for freshness diagnostics.
 
 Silver lacks suffixes and casts. A filtered bronze parse enriches the candidate
-spells only; selected-line reads recover `ST`/`AOE`. Shares use all bronze hits,
+spells only; the parser preserves terminal `ST`/`AOE` without per-hit file reads.
+Shares use all bronze hits,
 including unknown suffixes, as the denominator. Missing bronze or a silver/bronze
 hit-count mismatch makes scope-wide shares null and `bronze_complete` false.
 `bronze_hits` and `matched_hits` then describe only the available observations.
@@ -94,6 +95,17 @@ unknown even though hit spread and recurrence are measurable.
 Rows paginate without dropping pull citations under the normal 8,192-byte cap.
 The executor retains the five-second deadline, read-only transaction and audit
 recording. No new lifecycle, schema, cache or gold fact is introduced.
+
+Performance: silver aggregates before catalog exclusion; rank/cursor selection
+precedes bronze enrichment. Batches of 16 citation rows share one filtered parse
+per pull, with at most four concurrent bronze reads. Each candidate still uses
+all its uncovered pulls for scope-wide evidence, including on continuation pages.
+Do not restore per-hit file reads: mount latency dominates on the real archive.
+From `we_go_next/`, run `MIX_ENV=dev mix run --no-start
+../scripts/bench_discovery.exs LOG_ID PULL_ID...` to check the real dev database
+and original log against a 3 s first-page budget. The benchmark forces read-only
+connections and does not start background workers; `DISCOVERY_DRAIN=1` checks all
+night continuations against the unchanged executor boundary.
 
 ## Wipe-cause Promotion
 
