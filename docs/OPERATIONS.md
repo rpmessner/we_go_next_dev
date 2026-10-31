@@ -25,6 +25,12 @@ Open `http://localhost:4000`.
 3. Open `/`.
 4. Select a combat log and click **Import**.
 
+WoW Forever writes logs under `/mnt/e/World of Warcraft/_forever_/Logs`.
+Settings currently stores one `wow_logs_path` string, and the singleton watcher
+scans one directory. A second concurrently watched location is not supported.
+Whether to add multiple folders or keep manual switching is an operator product
+decision; this catalog change does not change Settings or the active watch.
+
 Imports are incremental by `combat_log_files.last_parsed_byte`. Re-importing an unchanged log should add zero encounters.
 
 The Settings page says “Import” and “Current Log” because live append tracking
@@ -37,6 +43,32 @@ scans the logs directory, and when WoW creates a newer `WoWCombatLog-*.txt`
 (new session) it is imported, tracking switches to it, and open pages refresh
 their log dropdowns via a `{:log_rotated, file, count}` broadcast. Opening `/`
 arms this detection even before any log is imported for the session.
+
+### WoW Forever catalog readiness
+
+`WeGoNext.GameData.Raids.Forever` (`forever`) is an empty product grouping in
+`current_tier`. Discovered bosses and verified mechanics belong there; no Retail
+mechanics are copied or reclassified. Empty sync adds no criteria. Sync without
+`--rebuild` does not rebuild facts:
+
+```bash
+mix we_go_next.sync_raid_rules forever
+mix we_go_next.sync_raid_rules current_tier
+```
+
+The addon kit's September 18 snapshot confirms the Retail/Mainline client
+(`WOW_PROJECT_MAINLINE`), interface `16001`, build line `1.60.x`, last observed
+build `1.60.1.69893`, and Midnight restrictions. It describes the then-beta folder
+`_classic_beta_`; the operator confirms the current product folder is `_forever_`.
+Catalog metadata uses `product: "wow"`, `channel: "forever"` to identify the
+catalog, not to infer a release channel or classify imported logs.
+
+Current exact build, beta/live release channel, combat-log version and boss/spell
+IDs remain unknown until Thursday's probe (`we-g3h`). Those metadata fields are
+`nil`, and the boss/mechanic lists stay empty. This is catalog readiness, not
+proof that Forever file logs parse correctly. Confirm the log format before
+importing real Forever data or authoring rules; do not infer Classic semantics
+from the low interface number.
 
 ### Planned Durable Import Orchestration
 

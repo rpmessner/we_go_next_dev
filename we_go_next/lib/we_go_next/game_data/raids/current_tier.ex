@@ -1,14 +1,14 @@
 defmodule WeGoNext.GameData.Raids.CurrentTier do
   @moduledoc """
-  Default Midnight catalog, including current progression and Season 1 coverage.
+  Default catalog, including Midnight progression, Season 1 and WoW Forever.
 
   One live mechanics catalog serves imported history as well as current pulls; do not
   drop the Season 1 criteria when syncing The Venomous Abyss and Midnight Lairs.
   """
 
-  alias WeGoNext.GameData.Raids.{MidnightLairs, MidnightSeason1, VenomousAbyss}
+  alias WeGoNext.GameData.Raids.{Forever, MidnightLairs, MidnightSeason1, VenomousAbyss}
 
-  def raids, do: MidnightSeason1.raids() ++ [VenomousAbyss, MidnightLairs]
+  def raids, do: MidnightSeason1.raids() ++ [VenomousAbyss, MidnightLairs, Forever]
 
   def info do
     %{

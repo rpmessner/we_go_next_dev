@@ -4,7 +4,9 @@ defmodule WeGoNext.GameData.RaidsTest do
   alias WeGoNext.GameData.Raids
 
   alias WeGoNext.GameData.Raids.{
+    CurrentTier,
     Dreamrift,
+    Forever,
     MarchOnQuelDanas,
     Mechanic,
     MidnightSeason1,
@@ -19,7 +21,8 @@ defmodule WeGoNext.GameData.RaidsTest do
              "the_dreamrift",
              "march_on_quel_danas",
              "the_venomous_abyss",
-             "midnight_lairs"
+             "midnight_lairs",
+             "forever"
            ]
 
     assert Raids.by_slug("midnight_season_1") == MidnightSeason1
@@ -31,6 +34,34 @@ defmodule WeGoNext.GameData.RaidsTest do
     assert Raids.by_dbm_module_map_id(1308) == MarchOnQuelDanas
     assert Raids.by_dbm_module_map_id(1314) == Dreamrift
     assert Raids.by_slug("missing") == nil
+  end
+
+  test "Forever is an empty Mainline catalog with probe-pending metadata" do
+    assert Raids.by_slug("forever") == Forever
+    assert Forever in CurrentTier.raids()
+    assert Forever.bosses() == []
+    assert Forever.mechanics() == []
+    assert Forever.rule_criteria() == []
+
+    assert %{
+             name: "WoW Forever",
+             slug: "forever",
+             product: "wow",
+             channel: "forever",
+             client_project: "WOW_PROJECT_MAINLINE",
+             interface: 16_001,
+             build_line: "1.60.x",
+             last_observed_build: "1.60.1.69893",
+             product_folder: "_forever_",
+             restrictions: "Midnight",
+             current_build: nil,
+             release_channel: nil,
+             combat_log_version: nil
+           } = Forever.info()
+
+    retail = Enum.reject(CurrentTier.raids(), &(&1 == Forever))
+    assert CurrentTier.mechanics() == Enum.flat_map(retail, & &1.mechanics())
+    assert CurrentTier.rule_criteria() == Enum.flat_map(retail, & &1.rule_criteria())
   end
 
   test "Midnight Season 1 exposes current-tier boss metadata and fact-eligible mechanics" do
