@@ -4,6 +4,7 @@ defmodule WeGoNext.GameData.Raids do
   alias WeGoNext.GameData.Raids.{
     CurrentTier,
     Dreamrift,
+    Forever,
     MarchOnQuelDanas,
     MidnightLairs,
     MidnightSeason1,
@@ -18,6 +19,7 @@ defmodule WeGoNext.GameData.Raids do
   def by_slug(slug)
 
   def by_slug("current_tier"), do: CurrentTier
+  def by_slug("forever"), do: Forever
   def by_slug("the_venomous_abyss"), do: VenomousAbyss
   def by_slug("venomous_abyss"), do: VenomousAbyss
   def by_slug("midnight_lairs"), do: MidnightLairs

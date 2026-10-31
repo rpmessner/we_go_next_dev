@@ -5,6 +5,29 @@ defmodule WeGoNext.RulesTest do
   alias WeGoNext.{Repo, Rules}
   alias WeGoNext.Gold.{DimEncounter, DimMechanicCriterion, FactFailure}
 
+  # Synthetic discovery only: never included in the production catalog.
+  defmodule TestForeverCatalog do
+    alias WeGoNext.GameData.Raids.{CatalogHelpers, Forever}
+
+    def info, do: Forever.info()
+
+    def mechanics do
+      [
+        CatalogHelpers.mechanic(info().name, info().slug, %{
+          boss_encounter_id: 9_900_004,
+          boss_name: "TEST ONLY Forever Boss",
+          spell_id: 9_900_004,
+          name: "TEST ONLY Forever Pool",
+          mechanic_type: :avoidable,
+          evidence_family: :damage_taken,
+          source_annotations: []
+        })
+      ]
+    end
+
+    def rule_criteria, do: CatalogHelpers.rule_criteria(mechanics())
+  end
+
   defmodule FirstCatalog do
     def info, do: %{name: "Test Raid"}
     def mechanics, do: [%{boss_encounter_id: "9001"}]
@@ -57,6 +80,62 @@ defmodule WeGoNext.RulesTest do
     assert Repo.aggregate(FactFailure, :count) == 1
     assert Repo.get!(DimEncounter, encounter.id).failure_derivation_version == nil
     assert {:ok, %{deleted: 1, inserted: 0}} = FactFailure.rebuild_for_encounter(encounter.id)
+  end
+
+  test "empty Forever and a test-only discovery sync without changing retail criteria or facts" do
+    assert {:ok, %{criteria: [_ | _] = criteria}} = Rules.sync_current_tier_rules()
+    criterion = Enum.find(criteria, &(&1.boss_encounter_id == "3379"))
+
+    player =
+      Repo.insert!(%WeGoNext.Gold.DimPlayer{player_guid: "Player-Retail", player_name: "Retail"})
+
+    encounter =
+      %DimEncounter{}
+      |> DimEncounter.changeset(%{
+        wow_encounter_id: criterion.boss_encounter_id,
+        name: "Retail September 6 regression fixture",
+        difficulty_id: 16,
+        difficulty_name: "Mythic",
+        group_size: 20,
+        instance_id: "retail-test",
+        start_time: ~U[2026-09-06 20:00:00Z],
+        failure_derivation_version: WeGoNext.Gold.FactFailure.Derivation.current_version()
+      })
+      |> Repo.insert!()
+
+    fact =
+      Repo.insert!(%FactFailure{
+        encounter_dim_id: encounter.id,
+        player_dim_id: player.id,
+        criterion_dim_id: criterion.id,
+        failure_count: 2,
+        total_damage: 1234
+      })
+
+    before = Repo.all(from(c in DimMechanicCriterion, order_by: c.id))
+
+    assert {:ok, %{criteria: [], completed: [:sync]}} = Rules.sync_raid_mechanics("forever")
+    assert {:ok, _} = Rules.sync_current_tier_rules()
+    assert Repo.all(from(c in DimMechanicCriterion, order_by: c.id)) == before
+
+    assert {:ok, %{criteria: [discovery], completed: [:sync]}} =
+             Rules.sync_raid_mechanics(TestForeverCatalog)
+
+    assert discovery.spell_id == 9_900_004
+    assert discovery.spell_name == "TEST ONLY Forever Pool"
+    assert discovery.boss_encounter_id == "9900004"
+    assert discovery.threshold == %{"max_hits" => 0}
+    assert discovery.active
+    assert discovery.notes =~ "raid: WoW Forever"
+
+    assert {:ok, %{criteria: [^discovery]}} = Rules.sync_raid_mechanics(TestForeverCatalog)
+    assert {:ok, %{criteria: []}} = Rules.sync_raid_mechanics("forever")
+
+    assert Repo.all(from(c in DimMechanicCriterion, where: c.id != ^discovery.id, order_by: c.id)) ==
+             before
+
+    assert Repo.all(FactFailure) == [fact]
+    assert Repo.get!(DimEncounter, encounter.id) == encounter
   end
 
   test "single raid sync leaves unrelated bosses alone" do
