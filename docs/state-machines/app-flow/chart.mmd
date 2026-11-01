@@ -1,0 +1,54 @@
+---
+title: "App flow: how the Analysis screens connect"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: existing pages
+    lg1: asking
+    lg2: answer
+    lg3: evidence
+  }
+  class lg0 blue
+  class lg1 tan
+  class lg2 teal
+  class lg3 purple
+  s0: Tonight (break page)
+  s1: Question picker
+  s2: Encounter detail
+  s3: Failures
+  s4: Mechanic #183; choose a raid log
+  s5: Encounter + docked panel
+  s6: Question in the Analysis tree
+  s7: Evidence inspector open
+  s8: Death Recap row + Back bar
+  [*] --> s0
+  s0 --> s1: Entry
+  s0 --> s2: you open a pull card
+  s0 --> s3: you open Failures
+  s1 --> s6: you submit the question or you cancel
+  s1 --> s0: you cancel
+  s2 --> s5: you open the panel
+  s2 --> s1: Entry
+  s3 --> s4: Entry
+  s4 --> s3: you cancel
+  s4 --> s1: you choose a raid log
+  s5 --> s2: you close the panel
+  s5 --> s6: Open full analysis
+  s5 --> s1: Entry
+  s6 --> s1: you ask a follow-up
+  s6 --> s7: citation [inspector]
+  s6 --> s8: citation [jump]
+  s1 --> s2: you cancel
+  s1 --> s5: you submit the question or you cancel
+  s1 --> s3: you cancel
+  s7 --> s6: close
+  s8 --> s6: Back to the answer
+  class s0 blue
+  class s1 tan
+  class s2 blue
+  class s3 blue
+  class s4 purple
+  class s5 blue
+  class s6 teal
+  class s7 purple
+  class s8 purple

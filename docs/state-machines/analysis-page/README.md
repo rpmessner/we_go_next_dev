@@ -99,6 +99,17 @@ deadlock checking passed. Its Death Recap / Back rule is exercised against the a
 route, stable death anchor and return question URL in both LiveView and browser tests. The
 Analysis projection deliberately does not duplicate Phoenix router state or question execution.
 
+## External entries and dock (we-cqa.7)
+
+The page table adds `enter_picker`, stores an allowlisted `origin`, and emits
+`return_to_origin` on external Cancel. Same-selection snapshots preserve that origin;
+changing log/scope/question resets it. Internal pickers still restore their local review state.
+The [app-flow model](../app-flow/README.md) checks external origin/scope/identity transitions;
+the [dock model](../analysis-entry/README.md) checks its separate read-only projection.
+The original full Analysis projection TLC check was rerun unchanged: 145,860 states,
+all eleven invariants and deadlock checking pass. The entry mode reuses the merged picker,
+but hides the history tree and empty-scope introduction so it is visible immediately at 390px.
+
 ## Regenerate
 
 From the repository root, use a fresh output directory:

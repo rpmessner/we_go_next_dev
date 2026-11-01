@@ -3,6 +3,7 @@ defmodule WeGoNextWeb.TonightLive do
   use WeGoNextWeb, :live_view
   import Ecto.Query
   alias WeGoNext.{Accounts, CombatLogFile, FileWatcher, Repo, Tonight}
+  alias WeGoNextWeb.AnalysisEntry
 
   @impl true
   def mount(_params, _session, socket) do
@@ -157,11 +158,16 @@ defmodule WeGoNextWeb.TonightLive do
     <div id="tonight" class="space-y-6">
       <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
-          <.back navigate={~p"/"}>Back to encounters</.back>
-          <h1 class="mt-3 text-2xl font-bold text-wow-gold">Tonight</h1>
+          <h1 class="text-2xl font-bold text-wow-gold">Tonight</h1>
           <p class="mt-1 text-sm text-zinc-400">The night so far. Checks run as each pull ends.</p>
         </div>
-        <.link navigate={~p"/logs"} class="text-sm text-zinc-400 hover:text-zinc-200">Manage logs & watch</.link>
+        <nav aria-label="Main navigation" class="flex flex-wrap gap-4 text-sm text-zinc-400">
+          <.link navigate={~p"/"} class="hover:text-zinc-200">Encounters</.link>
+          <.link navigate={~p"/logs"} class="hover:text-zinc-200">Logs</.link>
+          <.link navigate={~p"/analysis"} class="hover:text-zinc-200">Analysis</.link>
+          <.link navigate={~p"/failures"} class="hover:text-zinc-200">Failures</.link>
+          <.link navigate={~p"/settings"} class="hover:text-zinc-200">Settings</.link>
+        </nav>
       </header>
 
       <section class="rounded-lg border border-zinc-700 bg-zinc-800 p-4 space-y-3">
@@ -243,7 +249,10 @@ defmodule WeGoNextWeb.TonightLive do
           <p :if={card.phase == :stale} class="mt-4 text-sm text-amber-200">Checks are stale. Reimport this log to refresh silver observations, then rebuild its checks.</p>
           <p :if={card.phase in [:failed, :ready_partial]} role="alert" class="mt-4 whitespace-pre-wrap break-words text-sm text-red-300">Checks failed: {card.error || "Medallion data is incomplete. Retry the import from Logs."}</p>
           <p :if={card.phase in [:in_progress, :importing, :projecting, :building_gold, :checking]} class="mt-4 text-sm text-zinc-400">{progress_label(card.phase)}</p>
-          <.link :if={card.source_key} navigate={~p"/encounters/#{card.source_key}"} class="mt-4 inline-block text-xs text-wow-gold hover:underline">Review pull →</.link>
+          <div class="mt-4 flex flex-wrap gap-5 text-xs">
+            <.link :if={card.source_key} navigate={~p"/encounters/#{card.source_key}"} class="text-wow-gold hover:underline">Review pull →</.link>
+            <.link :if={card.public_id && @file.last_parsed_at} id={"ask-why-#{card.key}"} navigate={AnalysisEntry.picker(%{log: @file.id, scope: "pull:#{card.public_id}"}, ~p"/tonight?#{%{log: @file.id}}")} class="text-blue-400 hover:text-blue-300">Ask why</.link>
+          </div>
         </article>
       </section>
     </div>

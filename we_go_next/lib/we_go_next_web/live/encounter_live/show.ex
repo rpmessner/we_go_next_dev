@@ -12,6 +12,8 @@ defmodule WeGoNextWeb.EncounterLive.Show do
   alias WeGoNext.{Accounts, Documents}
   alias WeGoNext.WowClass
   alias WeGoNextWeb.EncounterLive.DetailState
+  alias WeGoNextWeb.AnalysisEntry
+  alias WeGoNextWeb.AnalysisLive.{DockComponent, DockState}
 
   import WeGoNextWeb.EncounterComponents,
     only: [
@@ -31,6 +33,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
       socket
       |> assign(:source_encounter_key, source_encounter_key)
       |> assign(:detail_status, :missing)
+      |> assign(dock_state: :closed, dock: DockState.initial(), dock_subscribed: MapSet.new())
       |> assign(:detail_state, DetailState.initial())
       |> transition({:params, Map.get(params, "tab")})
 
@@ -80,7 +83,11 @@ defmodule WeGoNextWeb.EncounterLive.Show do
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    uri = URI.parse(uri)
+    origin = uri.path <> if(uri.query, do: "?" <> uri.query, else: "")
+    entry_pull = AnalysisEntry.pull(socket.assigns.source_encounter_key, socket.assigns.user.id)
+
     answer =
       with {:ok, id} <- Ecto.UUID.cast(params["answer"]),
            %{scope: scope} = question <- WeGoNext.Analysis.get_question(id),
@@ -91,7 +98,60 @@ defmodule WeGoNextWeb.EncounterLive.Show do
       end
 
     {:noreply,
-     socket |> assign(:analysis_answer, answer) |> transition({:params, Map.get(params, "tab")})}
+     socket
+     |> assign(
+       analysis_answer: answer,
+       analysis_origin: origin,
+       entry_pull: entry_pull,
+       dock_selection: params["analysis"]
+     )
+     |> transition({:params, Map.get(params, "tab")})
+     |> load_dock()}
+  end
+
+  @impl true
+  def handle_info({:analysis_question, id, {:text_delta, text}}, socket) do
+    {:ok, state, dock, _} =
+      DockState.step(socket.assigns.dock_state, :delta, %{socket.assigns.dock | input: {id, text}})
+
+    {:noreply, assign(socket, dock_state: state, dock: dock)}
+  end
+
+  def handle_info({:analysis_question, _id, _event}, socket), do: {:noreply, load_dock(socket)}
+
+  defp load_dock(socket) do
+    entry = socket.assigns.entry_pull
+
+    questions =
+      if entry,
+        do:
+          WeGoNext.Analysis.Page.questions(entry.log)
+          |> Enum.filter(&(&1.scope == entry.scope.scope)),
+        else: []
+
+    selected = Enum.find(questions, &(&1.id == socket.assigns.dock_selection))
+    open = not is_nil(entry) and not is_nil(socket.assigns.dock_selection)
+    ids = MapSet.new(if(open, do: questions, else: []), & &1.id)
+
+    if connected?(socket) do
+      for id <- MapSet.difference(ids, socket.assigns.dock_subscribed),
+          do: WeGoNext.Analysis.subscribe_question(id)
+
+      for id <- MapSet.difference(socket.assigns.dock_subscribed, ids),
+          do:
+            Phoenix.PubSub.unsubscribe(
+              WeGoNext.PubSub,
+              WeGoNext.Analysis.QuestionRunner.topic(id)
+            )
+    end
+
+    {:ok, state, dock, _} =
+      DockState.step(socket.assigns.dock_state, :snapshot, %{
+        socket.assigns.dock
+        | input: %{open: open, question: selected}
+      })
+
+    assign(socket, dock_state: state, dock: dock, dock_questions: questions, dock_subscribed: ids)
   end
 
   @impl true
@@ -156,6 +216,13 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         </.link>
       </div>
 
+      <div :if={@entry_pull} class="flex flex-wrap gap-5 text-sm">
+        <.link id="ask-about-pull" navigate={AnalysisEntry.picker(%{log: @entry_pull.log.id, scope: @entry_pull.scope.key}, @analysis_origin)} class="text-blue-400 hover:text-blue-300">Ask about this pull</.link>
+        <.link :if={@dock_state == :closed} id="show-analysis-dock" patch={dock_path(assigns, "open")} class="text-zinc-400 hover:text-zinc-200">Show analysis panel</.link>
+      </div>
+
+      <div class={["grid items-start gap-6", @dock_state != :closed && "xl:grid-cols-[minmax(0,1fr)_22rem]"]}>
+      <div class="min-w-0 space-y-6">
       <.document_state_banner state={@document_state} document={@document} />
 
       <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -187,7 +254,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
       </section>
 
       <nav class="border-b border-zinc-700">
-        <div class="flex gap-5 overflow-x-auto">
+        <div class={if @dock_state == :closed, do: "flex gap-5 overflow-x-auto", else: "flex flex-wrap gap-x-5 gap-y-2"}>
           <.tab_button tab={:overview} active={@active_tab}>Overview</.tab_button>
           <.tab_button tab={:mechanics} active={@active_tab} count={@observed_mechanics.counts.observed_spells}>
             Mechanics
@@ -1233,7 +1300,16 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         </div>
       </section>
     </div>
+    <DockComponent.panel :if={@dock_state != :closed} dock={@dock} state={@dock_state} questions={@dock_questions} entry={@entry_pull} path={fn id -> dock_path(assigns, id) end} picker={AnalysisEntry.picker(%{log: @entry_pull.log.id, scope: @entry_pull.scope.key}, dock_path(assigns, @dock_selection))} />
+    </div>
+    </div>
     """
+  end
+
+  defp dock_path(assigns, selection) do
+    params = %{tab: assigns.active_tab}
+    params = if selection, do: Map.put(params, :analysis, selection), else: params
+    ~p"/encounters/#{assigns.source_encounter_key}?#{params}"
   end
 
   attr(:state, :any, required: true)
@@ -1401,8 +1477,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
 
   defp apply_effect(:patch_tab, socket) do
     push_patch(socket,
-      to:
-        ~p"/encounters/#{socket.assigns.source_encounter_key}?#{[tab: socket.assigns.active_tab]}"
+      to: dock_path(socket.assigns, socket.assigns.dock_selection)
     )
   end
 
