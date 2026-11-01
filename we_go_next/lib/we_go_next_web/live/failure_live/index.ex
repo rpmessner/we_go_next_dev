@@ -6,6 +6,7 @@ defmodule WeGoNextWeb.FailureLive.Index do
   use WeGoNextWeb, :live_view
 
   alias WeGoNext.Gold.FailureSummary
+  alias WeGoNextWeb.AnalysisEntry
 
   @impl true
   def mount(_params, _session, socket) do
@@ -20,13 +21,16 @@ defmodule WeGoNextWeb.FailureLive.Index do
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    uri = URI.parse(uri)
+    origin = uri.path <> if(uri.query, do: "?" <> uri.query, else: "")
     filters = parse_filters(params)
     rows = FailureSummary.list_grouped_failures(filters)
     readiness = FailureSummary.readiness(filters)
 
     {:noreply,
      socket
+     |> assign(:origin, origin)
      |> assign(:filters, filters)
      |> assign(:filter_values, filter_values(filters))
      |> assign(:rows, rows)
@@ -255,6 +259,7 @@ defmodule WeGoNextWeb.FailureLive.Index do
                     Spell {failure.spell_id}
                     <span :if={failure.boss_name}> &bull; {failure.boss_name}</span>
                   </div>
+                  <.link navigate={AnalysisEntry.picker(%{mechanic: failure.spell_name, boss: failure.boss_name || ""}, @origin)} class="mt-2 inline-block whitespace-nowrap text-xs text-blue-400 hover:text-blue-300">Ask about this mechanic</.link>
                 </td>
                 <td class="px-4 py-3 text-sm text-zinc-300">{format_mechanic_type(failure.mechanic_type)}</td>
                 <td class="px-4 py-3 text-right font-mono text-wow-death">{failure.failure_count}</td>

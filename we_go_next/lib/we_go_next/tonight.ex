@@ -35,6 +35,7 @@ defmodule WeGoNext.Tonight do
 
         %{
           key: pull.start_byte,
+          public_id: pull.id,
           number: number,
           name: pull.name,
           phase: phase,
@@ -73,6 +74,7 @@ defmodule WeGoNext.Tonight do
 
     %{
       key: meta.start_byte,
+      public_id: nil,
       number: nil,
       name: meta.name,
       phase: phase,

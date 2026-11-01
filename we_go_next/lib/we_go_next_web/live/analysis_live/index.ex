@@ -5,6 +5,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   alias WeGoNext.Analysis.{AnswerReview, BuiltInQuestions, Page}
   import WeGoNextWeb.AnalysisLive.AnswerComponents
   alias WeGoNextWeb.AnalysisLive.PageState
+  alias WeGoNextWeb.AnalysisEntry
 
   @impl true
   def mount(_params, _session, socket) do
@@ -31,13 +32,25 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    log = select_log(socket.assigns.logs, params["log"])
+    entry =
+      if params["picker"] == "1",
+        do: Map.take(params, ~w(picker return_to scope mechanic boss)),
+        else: %{}
+
+    log =
+      if entry["mechanic"] && is_nil(params["log"]),
+        do: nil,
+        else: select_log(socket.assigns.logs, params["log"])
+
     questions = Page.questions(log)
-    scopes = Page.scopes(log, questions)
+
+    scopes =
+      Page.scopes(log, questions)
+      |> AnalysisEntry.mechanic_scope(entry["mechanic"], entry["boss"])
+
     question = Enum.find(questions, &(&1.id == params["question"]))
 
-    scope_key =
-      if question, do: Page.scope_key(question, scopes), else: params["scope"] || "night"
+    scope_key = entry_scope_key(scopes, question, entry, params["scope"])
 
     scope_key = if Enum.any?(scopes, &(&1.key == scope_key)), do: scope_key, else: "night"
 
@@ -45,18 +58,23 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
      socket
      |> assign(
        log: log,
+       entry: entry,
+       entry_origin: AnalysisEntry.origin(entry["return_to"]),
        scopes: scopes,
        questions: questions,
        scope_key: scope_key,
        form_error: nil
      )
      |> subscribe(questions)
-     |> project(log, question)}
+     |> project(log, question)
+     |> enter_picker(entry)}
   end
 
   @impl true
   def handle_event("select_log", %{"log" => id}, socket),
-    do: {:noreply, push_patch(socket, to: ~p"/analysis?#{%{log: id}}")}
+    do:
+      {:noreply,
+       push_patch(socket, to: ~p"/analysis?#{Map.put(socket.assigns.entry, "log", id)}")}
 
   def handle_event("edit_question", %{"question" => params}, socket) do
     {:noreply,
@@ -214,7 +232,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
            form_error: nil,
            subscribed: MapSet.put(socket.assigns.subscribed, question.id)
          )
-         |> push_patch(to: ~p"/analysis?#{%{log: socket.assigns.log.id, question: question.id}}")}
+         |> show_created_question(question)}
 
       {:error, reason} ->
         {:noreply, assign(socket, :form_error, reason)}
@@ -242,10 +260,25 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   end
 
   defp page_event(socket, event, input) do
-    {:ok, state, page, _} =
+    {:ok, state, page, effects} =
       PageState.step(socket.assigns.page_state, event, %{socket.assigns.page | input: input})
 
-    assign(socket, page_state: state, page: page)
+    socket = assign(socket, page_state: state, page: page)
+    if :return_to_origin in effects, do: push_navigate(socket, to: page.origin), else: socket
+  end
+
+  defp enter_picker(socket, %{"picker" => "1"}) do
+    page_event(socket, :enter_picker, socket.assigns.entry_origin)
+  end
+
+  defp enter_picker(socket, _), do: socket
+
+  defp show_created_question(socket, question) do
+    to = AnalysisEntry.destination(socket.assigns.page.origin, socket.assigns.log, question)
+
+    if String.starts_with?(to, "/encounters/"),
+      do: push_navigate(socket, to: to),
+      else: push_patch(socket, to: to)
   end
 
   defp subscribe(socket, questions) do
@@ -261,6 +294,18 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
     assign(socket, :subscribed, ids)
   end
+
+  defp entry_scope_key(scopes, nil, %{"mechanic" => mechanic} = entry, _) do
+    boss = if entry["boss"] in [nil, ""], do: nil, else: entry["boss"]
+
+    case Enum.find(scopes, &(&1.scope["mechanic"] == mechanic and &1.scope["boss"] == boss)) do
+      nil -> "night"
+      scope -> scope.key
+    end
+  end
+
+  defp entry_scope_key(_scopes, nil, _entry, scope), do: scope || "night"
+  defp entry_scope_key(scopes, question, _entry, _scope), do: Page.scope_key(question, scopes)
 
   defp select_log(logs, nil) do
     displayed = FileWatcher.displayed_file()
@@ -317,13 +362,15 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
         </option>
       </select>
     </form>
+    <.link :if={@page_state == :no_log && @entry_origin} id="cancel-entry" navigate={@entry_origin} class="mb-4 inline-block text-sm text-zinc-400">Cancel</.link>
+    <p :if={@entry["mechanic"]} id="entry-mechanic" class="mb-4 break-words text-sm text-zinc-300">Ask about {@entry["mechanic"]}<span :if={@entry["boss"]}> · {@entry["boss"]}</span>. Choose the raid log to investigate.</p>
     <section :if={@page_state == :no_log} id="analysis-no-log" class="rounded-xl border border-zinc-700 bg-zinc-800/50 px-8 py-12 text-center">
       <h2 class="text-lg font-semibold">Choose an imported log</h2>
       <p class="mx-auto mt-2 max-w-lg text-sm text-zinc-400">Analysis works over a raid night’s imported combat log. Import a log, then ask about the night, an encounter, or a pull.</p>
       <.link navigate={~p"/logs"} class="mt-6 inline-block text-sm text-blue-400 hover:text-blue-300">Open Logs →</.link>
     </section>
-    <div :if={@log} class="grid items-start gap-6 md:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside id="question-tree" aria-label="Questions by scope" class="min-w-0 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
+    <div :if={@log} class={["grid items-start gap-6", @entry == %{} && "md:grid-cols-[17rem_minmax(0,1fr)]"]}>
+      <aside :if={@entry == %{}} id="question-tree" aria-label="Questions by scope" class="min-w-0 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
         <h2 class="px-2 pb-3 pt-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{CombatLogFile.raid_night_name(@log)}</h2>
         <div :for={scope <- @scopes} data-scope={scope.key} class="min-w-0" style={"margin-left: #{scope.depth * 10}px"}>
           <.link patch={~p"/analysis?#{%{log: @log.id, scope: scope.key}}"}
@@ -361,12 +408,13 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
           <button :if={@page_state == :answered} id="ask-follow-up" type="button" phx-click="follow_up" class="mt-5 rounded-lg border border-zinc-600 px-4 py-2 text-sm text-blue-400 hover:bg-zinc-700">Ask a follow-up</button>
           <p :if={@page_state == :running && @page.text == ""} class="mt-4 text-sm text-zinc-400">Checking the log. The answer will appear here as it is written.</p>
         </section>
-        <section :if={is_nil(@page.question)} id="analysis-empty" class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
+        <section :if={is_nil(@page.question) && @entry == %{}} id="analysis-empty" class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
           <h2 class="text-xl font-semibold">Ask about this raid night</h2>
           <p class="mt-2 text-sm leading-6 text-zinc-400">Look into a wipe, compare attempts, or check a player’s mechanic mistakes. Answers can take a few minutes. Select a question in the tree to return to it.</p>
         </section>
         <section class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-medium">Ask about {scope_label(@scopes, @scope_key)}</h2><button id="open-question-picker" type="button" phx-click="open_question_picker" class="text-sm text-blue-400">Choose a question</button></div>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-medium">Ask about {scope_label(@scopes, @scope_key)}</h2><button :if={!@page.picker} id="open-question-picker" type="button" phx-click="open_question_picker" class="text-sm text-blue-400">Choose a question</button></div>
+          <button :if={@page.picker && @entry_origin} id="cancel-entry-picker" type="button" phx-click="cancel_question_picker" class="mb-4 text-sm text-zinc-400 hover:text-zinc-200">Cancel · return to {if String.starts_with?(@entry_origin, "/encounters/"), do: "the pull", else: if(String.starts_with?(@entry_origin, "/tonight"), do: "Tonight", else: "Failures")}</button>
           <section :if={@page.picker} id="question-picker" aria-label="Choose a question" class="space-y-2">
             <div :for={question <- BuiltInQuestions.all()} data-builtin={question.id} class="rounded-lg border border-zinc-700 p-3">
               <button id={"builtin-#{question.id}"} type="button" phx-click="choose_question" phx-value-id={question.id} class="text-left text-sm font-medium text-blue-400">{question.title}</button>

@@ -14,6 +14,9 @@
 | no_log | close_inspector | always | no_log | close_inspector |
 | no_log | open_picker | can_open_picker | no_log | open_picker |
 | no_log | open_picker | always | no_log |  |
+| no_log | enter_picker | can_open_picker | no_log | set_origin, open_picker |
+| no_log | enter_picker | always | no_log |  |
+| no_log | cancel_picker | external_picker | no_log | cancel_picker, return_to_origin |
 | no_log | cancel_picker | picker_open | no_log | cancel_picker |
 | no_log | cancel_picker | always | no_log |  |
 | no_log | follow_up | can_follow_up | no_log | open_picker, follow_up |
@@ -34,6 +37,9 @@
 | empty | close_inspector | always | empty | close_inspector |
 | empty | open_picker | can_open_picker | empty | open_picker |
 | empty | open_picker | always | empty |  |
+| empty | enter_picker | can_open_picker | empty | set_origin, open_picker |
+| empty | enter_picker | always | empty |  |
+| empty | cancel_picker | external_picker | empty | cancel_picker, return_to_origin |
 | empty | cancel_picker | picker_open | empty | cancel_picker |
 | empty | cancel_picker | always | empty |  |
 | empty | follow_up | can_follow_up | empty | open_picker, follow_up |
@@ -54,6 +60,9 @@
 | running | close_inspector | always | running | close_inspector |
 | running | open_picker | can_open_picker | running | open_picker |
 | running | open_picker | always | running |  |
+| running | enter_picker | can_open_picker | running | set_origin, open_picker |
+| running | enter_picker | always | running |  |
+| running | cancel_picker | external_picker | running | cancel_picker, return_to_origin |
 | running | cancel_picker | picker_open | running | cancel_picker |
 | running | cancel_picker | always | running |  |
 | running | follow_up | can_follow_up | running | open_picker, follow_up |
@@ -74,6 +83,9 @@
 | answered | close_inspector | always | answered | close_inspector |
 | answered | open_picker | can_open_picker | answered | open_picker |
 | answered | open_picker | always | answered |  |
+| answered | enter_picker | can_open_picker | answered | set_origin, open_picker |
+| answered | enter_picker | always | answered |  |
+| answered | cancel_picker | external_picker | answered | cancel_picker, return_to_origin |
 | answered | cancel_picker | picker_open | answered | cancel_picker |
 | answered | cancel_picker | always | answered |  |
 | answered | follow_up | can_follow_up | answered | open_picker, follow_up |
@@ -94,6 +106,9 @@
 | stopped | close_inspector | always | stopped | close_inspector |
 | stopped | open_picker | can_open_picker | stopped | open_picker |
 | stopped | open_picker | always | stopped |  |
+| stopped | enter_picker | can_open_picker | stopped | set_origin, open_picker |
+| stopped | enter_picker | always | stopped |  |
+| stopped | cancel_picker | external_picker | stopped | cancel_picker, return_to_origin |
 | stopped | cancel_picker | picker_open | stopped | cancel_picker |
 | stopped | cancel_picker | always | stopped |  |
 | stopped | follow_up | can_follow_up | stopped | open_picker, follow_up |

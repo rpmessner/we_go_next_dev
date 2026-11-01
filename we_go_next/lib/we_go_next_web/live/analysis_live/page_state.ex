@@ -3,9 +3,9 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
   use WeGoNext.StateTable
 
   @states ~w(no_log empty running answered stopped)a
-  @events ~w(snapshot delta tab inspect close_inspector open_picker cancel_picker choose_question follow_up)a
-  @guards ~w(always no_log empty running answered selected has_question valid_tab can_open_picker picker_open valid_choice can_follow_up)a
-  @effects ~w(restore append set_tab inspect close_inspector open_picker cancel_picker choose_question follow_up)a
+  @events ~w(snapshot delta tab inspect close_inspector open_picker enter_picker cancel_picker choose_question follow_up)a
+  @guards ~w(always no_log empty running answered selected has_question valid_tab can_open_picker picker_open external_picker valid_choice can_follow_up)a
+  @effects ~w(restore append set_tab inspect close_inspector open_picker cancel_picker choose_question follow_up set_origin return_to_origin)a
   @rows Enum.flat_map(@states, fn state ->
           [
             {state, :snapshot, :no_log, :no_log, [:restore]},
@@ -22,6 +22,9 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
             {state, :close_inspector, :always, state, [:close_inspector]},
             {state, :open_picker, :can_open_picker, state, [:open_picker]},
             {state, :open_picker, :always, state, []},
+            {state, :enter_picker, :can_open_picker, state, [:set_origin, :open_picker]},
+            {state, :enter_picker, :always, state, []},
+            {state, :cancel_picker, :external_picker, state, [:cancel_picker, :return_to_origin]},
             {state, :cancel_picker, :picker_open, state, [:cancel_picker]},
             {state, :cancel_picker, :always, state, []},
             {state, :follow_up, :can_follow_up, state, [:open_picker, :follow_up]},
@@ -43,7 +46,8 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
       choice: "free_text",
       scope: nil,
       parent: nil,
-      picker_return: nil
+      picker_return: nil,
+      origin: nil
     }
 
   def step(state, event, ctx),
@@ -52,6 +56,7 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
   defp guard(:always, _), do: true
   defp guard(:can_open_picker, ctx), do: ctx.log != nil and not ctx.picker
   defp guard(:picker_open, ctx), do: ctx.picker
+  defp guard(:external_picker, ctx), do: ctx.picker and not is_nil(ctx.origin)
 
   defp guard(:can_follow_up, ctx),
     do:
@@ -87,7 +92,7 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
     %{log: log, question: question} = ctx.input
     scope = Map.get(ctx.input, :scope)
     same = same_selection?(ctx, log, question, scope)
-    review_fields = [:tab, :inspector, :picker, :choice, :parent, :picker_return]
+    review_fields = [:tab, :inspector, :picker, :choice, :parent, :picker_return, :origin]
     review = Map.take(if(same, do: ctx, else: initial()), review_fields)
 
     ctx
@@ -109,6 +114,9 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
         picker_return: Map.take(ctx, [:tab, :inspector, :parent, :choice]),
         input: nil
     }
+
+  defp reduce(:set_origin, ctx), do: %{ctx | origin: ctx.input}
+  defp reduce(:return_to_origin, ctx), do: ctx
 
   defp reduce(:follow_up, ctx), do: %{ctx | parent: ctx.question.id, choice: "free_text"}
 

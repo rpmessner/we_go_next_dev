@@ -1,0 +1,30 @@
+---
+title: "Read-only encounter Analysis dock"
+---
+stateDiagram-v2
+  s0: Panel closed
+  s1: Choose a saved question
+  s2: Question running
+  s3: Question stopped
+  s4: Answer preview
+  [*] --> s0
+  s0 --> s1: navigate, reload or receive saved update
+  s0 --> s2: navigate, reload or receive saved update
+  s0 --> s3: navigate, reload or receive saved update
+  s0 --> s4: navigate, reload or receive saved update
+  s1 --> s0: navigate, reload or receive saved update
+  s1 --> s2: navigate, reload or receive saved update
+  s1 --> s3: navigate, reload or receive saved update
+  s1 --> s4: navigate, reload or receive saved update
+  s2 --> s0: navigate, reload or receive saved update
+  s2 --> s1: navigate, reload or receive saved update
+  s2 --> s3: navigate, reload or receive saved update
+  s2 --> s4: navigate, reload or receive saved update
+  s3 --> s0: navigate, reload or receive saved update
+  s3 --> s1: navigate, reload or receive saved update
+  s3 --> s2: navigate, reload or receive saved update
+  s3 --> s4: navigate, reload or receive saved update
+  s4 --> s0: navigate, reload or receive saved update
+  s4 --> s1: navigate, reload or receive saved update
+  s4 --> s2: navigate, reload or receive saved update
+  s4 --> s3: navigate, reload or receive saved update
