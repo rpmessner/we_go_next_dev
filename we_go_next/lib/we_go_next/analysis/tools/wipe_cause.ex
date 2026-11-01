@@ -92,7 +92,10 @@ defmodule WeGoNext.Analysis.Tools.WipeCause do
       %{
         encounter_dim_id: death.encounter_dim_id,
         killing_blow_spell_id: death.killing_blow_spell_id,
-        killing_blow_spell_name: (List.first(death.damage_recap) || %{})["spell_name"]
+        killing_blow_spell_name:
+          (WeGoNext.KillingBlow.select(death.damage_recap, death.target_guid) || %{})[
+            "spell_name"
+          ]
       }
     end)
     |> recurring_across_wipes()

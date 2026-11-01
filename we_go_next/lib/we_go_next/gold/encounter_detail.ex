@@ -188,8 +188,8 @@ defmodule WeGoNext.Gold.EncounterDetail do
     end)
   end
 
-  defp killing_blow(%{damage_recap: [first | _rest]}), do: first
-  defp killing_blow(_death), do: nil
+  defp killing_blow(death),
+    do: WeGoNext.KillingBlow.select(death.damage_recap, death.target_guid)
 
   defp survival_actions(encounter_dim_id) do
     SurvivalAction

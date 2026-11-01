@@ -115,7 +115,8 @@ defmodule WeGoNext.Tonight do
         nil
 
       [{id, hits} | _] ->
-        recap = List.first(hd(hits).damage_recap) || %{}
+        death = hd(hits)
+        recap = WeGoNext.KillingBlow.select(death.damage_recap, death.target_guid) || %{}
         %{spell_id: id, spell_name: recap["spell_name"], count: length(hits)}
     end
   end
