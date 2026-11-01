@@ -3,7 +3,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   @behaviour :gen_statem
   import Ecto.Query
   alias WeGoNext.Analysis
-  alias WeGoNext.Analysis.{Anthropic, Message, Question, QuestionLifecycle, Startup}
+  alias WeGoNext.Analysis.{Message, Provider, Question, QuestionLifecycle, Startup}
   alias WeGoNext.Repo
 
   def child_spec(args),
@@ -469,7 +469,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
 
       task =
         Task.Supervisor.async_nolink(Analysis.TaskSupervisor, fn ->
-          Anthropic.request(
+          Provider.request(
             data.system,
             messages,
             data.question.model,

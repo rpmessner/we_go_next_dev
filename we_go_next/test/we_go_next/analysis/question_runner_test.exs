@@ -267,6 +267,17 @@ defmodule WeGoNext.Analysis.QuestionRunnerTest do
     Req.Test.verify!()
   end
 
+  test "an unconfigured model is rejected before creating a session or question", %{scope: scope} do
+    sessions = Repo.aggregate(Analysis.Session, :count)
+    questions = Repo.aggregate(Analysis.Question, :count)
+
+    assert Analysis.ask(scope, "Why?", model: "unconfigured-model") ==
+             {:error, "Unknown Analysis model"}
+
+    assert Repo.aggregate(Analysis.Session, :count) == sessions
+    assert Repo.aggregate(Analysis.Question, :count) == questions
+  end
+
   test "without a runtime key the question fails without making an HTTP request", %{scope: scope} do
     System.delete_env("ANTHROPIC_API_KEY")
     {question, _} = ask(scope)
