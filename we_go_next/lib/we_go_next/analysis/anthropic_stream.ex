@@ -29,8 +29,10 @@ defmodule WeGoNext.Analysis.AnthropicStream do
     end
   end
 
-  defp event(%{"type" => "message_start", "message" => message}, state, _),
-    do: %{state | message: message}
+  defp event(%{"type" => "message_start", "message" => message}, state, notify) do
+    notify.({:usage, message["usage"] || %{}})
+    %{state | message: message}
+  end
 
   defp event(
          %{"type" => "content_block_start", "index" => index, "content_block" => block},
@@ -85,9 +87,10 @@ defmodule WeGoNext.Analysis.AnthropicStream do
     end
   end
 
-  defp event(%{"type" => "message_delta"} = event, state, _) do
+  defp event(%{"type" => "message_delta"} = event, state, notify) do
     message = Map.merge(state.message, event["delta"] || %{})
     usage = Map.merge(message["usage"] || %{}, event["usage"] || %{})
+    notify.({:usage, usage})
     %{state | message: Map.put(message, "usage", usage)}
   end
 

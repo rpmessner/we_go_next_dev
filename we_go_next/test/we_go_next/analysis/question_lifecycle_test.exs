@@ -82,6 +82,45 @@ defmodule WeGoNext.Analysis.QuestionLifecycleTest do
     assert ctx.timer
   end
 
+  test "admitted attempts never exceed the cap, including arbitrary Retry sequences" do
+    :rand.seed(:exsss, {71, 2, 91})
+
+    for _ <- 1..400 do
+      Enum.reduce(1..300, {:draft, Machine.initial(cap: 3, raised_cap: 6)}, fn _, {state, ctx} ->
+        event = Enum.random(Machine.events())
+        {:ok, next, after_ctx, effects} = Machine.step(state, event, ctx)
+        assert after_ctx.requests <= after_ctx.cap
+        if :count_request in effects, do: assert(ctx.requests < ctx.cap)
+        if :start_tool in effects, do: assert(ctx.requests < ctx.cap)
+
+        if :raise_cap in effects do
+          refute ctx.raised
+          refute ctx.tool_in_flight
+        end
+
+        {next, after_ctx}
+      end)
+    end
+  end
+
+  test "timer stops every running state and late Tool recording is state independent" do
+    for state <- Machine.states() do
+      ctx = %{Machine.initial() | timer: true, tool_in_flight: true, tool_calls: 1}
+      {:ok, next, timed, effects} = Machine.step(state, :timeout, ctx)
+
+      if state in [:thinking, :calling_tool, :writing] do
+        assert next == :limit_hit
+        assert :stop_model in effects
+        assert timed.limit_reason == "time"
+      end
+
+      {:ok, _, recorded, effects} = Machine.step(next, :tool_returned, timed)
+      assert :record_tool in effects
+      assert recorded.recorded == 1
+      refute recorded.tool_in_flight
+    end
+  end
+
   test "table artifacts match, every state is reachable, unknown events are invalid" do
     root = Path.expand("../../../../docs/ai-analysis/statecharts/question-lifecycle", __DIR__)
     assert File.read!(Path.join(root, "implementation-matrix.md")) == Machine.matrix()

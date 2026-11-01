@@ -44,7 +44,7 @@ The system prompt reuses `priv/analysis/analyst.md`, the session identity, and t
 
 Requests disable parallel Tool use. The adapter accepts one Tool per model turn, matching the TLA+ model. An invalid or parallel Tool request gets error results and fails without executing Tools. Accepted calls go through `Analysis.call_tool/2`, including its registry validation, five-second read-only executor, bounded result, and `analysis.tool_calls` audit. A cancelled or timed-out question lets an outstanding Tool finish and stores its result without requesting another model turn.
 
-The SSE decoder handles partial frames, Tool JSON, thinking signatures, errors, pings, unknown events, and cumulative usage. Completed Messages content is append-only. An incomplete stream fails rather than producing an answer. All usage fields are stored, including cache reads and writes. Dollar accounting and the nightly cap remain we-cqa.3.
+The SSE decoder handles partial frames, Tool JSON, thinking signatures, errors, pings, unknown events, and cumulative usage. Completed Messages content is append-only. An incomplete stream fails rather than producing an answer. All usage fields are stored, including cache reads and writes. `Analysis.Budget` accounts for reported API spend, including partial streams and legacy transcripts. See [question limits](../state-machines/question-limits/README.md) for caps and accounting boundaries.
 
 ## Lifecycle and storage
 
@@ -56,7 +56,7 @@ Boot recovery also repairs outstanding Tool transcripts after Cancel/timeout wit
 
 The [runner model and chart](../state-machines/question-runner/README.md) cover stop/restart recovery.
 
-The default turn cap is 40, raised to 80 by Continue. Full spend/request accounting and operator-facing limit controls belong to we-cqa.3. The lifecycle counters follow the TLA+ abstraction: successful Tool or answer turns, rather than failed HTTP attempts.
+The default request cap is 40, raised to 80 by Continue. `requests` counts admitted HTTP attempts, including failures; the existing `turns` and `model_calls` counters still count completed Tool or answer turns. Reported API spend stops at $5/session or $50 per selected log/night. Continue doubles the session allowance to $10 once, retains spend, and cannot raise the night cap. The page offers Cancel while running, Retry on failure, and Continue at a limit after any running Tool finishes. Partial text and the recorded evidence trail survive stopping and reload.
 
 Migration `20261030210000_create_analysis_questions_and_messages.exs` changes only the `analysis` schema:
 

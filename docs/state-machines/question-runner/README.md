@@ -60,6 +60,10 @@ TLA2TOOLS=/tmp/claude-1000/statechart-tools/tla2tools.jar JAVA=/usr/bin/java \
   --view docs/state-machines/question-runner/view.ts --out /tmp/question-codex-new
 ```
 
+API spend/attempt admission has a companion [budget model](../question-limits/README.md).
+The original four TLC fixes remain in this lifecycle; their runtime tests now also
+cover every running timer state and every state's late Tool recording explicitly.
+
 Runtime details and coordinator-only Q1 commands: [agent loop](../../ai-analysis/agent-loop.md).
 Use `Registry.whereis_name/1` for runner discovery: `Registry.lookup/2` may retain
 a dead pid until its partition handles the exit.

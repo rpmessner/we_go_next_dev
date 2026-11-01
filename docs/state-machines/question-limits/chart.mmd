@@ -1,0 +1,23 @@
+---
+title: "Reported API budget admission"
+---
+stateDiagram-v2
+  s0: Check remaining budget
+  s1: Request running
+  s2: Answer kept
+  s3: API failed
+  s4: Stopped at a cap
+  s5: Answer-only request
+  [*] --> s0
+  s0 --> s1: start a request [all caps have room]
+  s1 --> s2: answer finishes
+  s1 --> s3: request fails
+  s1 --> s4: provider reports cumulative usage
+  s1 --> s0: Tool requested [not the last request]
+  s3 --> s0: you Retry [same remaining budget]
+  s4 --> s0: you Continue once [night has room]
+  s0 --> s5: start a request [all caps have room]
+  s5 --> s2: answer finishes
+  s5 --> s3: request fails
+  s5 --> s4: provider reports cumulative usage
+  s0 --> s4: stop [a cap reached]
