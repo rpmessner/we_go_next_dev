@@ -1,0 +1,263 @@
+defmodule WeGoNextWeb.AnalysisLive.Index do
+  @moduledoc "One answer at a time, navigated through a durable log / encounter / pull tree."
+  use WeGoNextWeb, :live_view
+  alias WeGoNext.{Accounts, Analysis, CombatLogFile, FileWatcher}
+  alias WeGoNext.Analysis.Page
+  alias WeGoNextWeb.AnalysisLive.PageState
+
+  @impl true
+  def mount(_params, _session, socket) do
+    user = Accounts.get_or_create_default_user()
+
+    {:ok,
+     assign(socket,
+       page_title: "Analysis",
+       logs: Page.logs(user.id),
+       log: nil,
+       questions: [],
+       scopes: [],
+       scope_key: "night",
+       subscribed: MapSet.new(),
+       page_state: :no_log,
+       page: PageState.initial(),
+       question_text: "",
+       model: "",
+       form_error: nil
+     )}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    log = select_log(socket.assigns.logs, params["log"])
+    questions = Page.questions(log)
+    scopes = Page.scopes(log, questions)
+    question = Enum.find(questions, &(&1.id == params["question"]))
+
+    scope_key =
+      if question, do: Page.scope_key(question, scopes), else: params["scope"] || "night"
+
+    scope_key = if Enum.any?(scopes, &(&1.key == scope_key)), do: scope_key, else: "night"
+
+    {:noreply,
+     socket
+     |> assign(
+       log: log,
+       scopes: scopes,
+       questions: questions,
+       scope_key: scope_key,
+       form_error: nil
+     )
+     |> subscribe(questions)
+     |> project(log, question)}
+  end
+
+  @impl true
+  def handle_event("select_log", %{"log" => id}, socket),
+    do: {:noreply, push_patch(socket, to: ~p"/analysis?#{%{log: id}}")}
+
+  def handle_event("edit_question", %{"question" => params}, socket) do
+    {:noreply,
+     assign(socket,
+       question_text: params["text"] || "",
+       model: params["model"] || "",
+       form_error: nil
+     )}
+  end
+
+  def handle_event("ask", %{"question" => params}, socket) do
+    text = String.trim(params["text"] || "")
+    scope = Enum.find(socket.assigns.scopes, &(&1.key == socket.assigns.scope_key))
+
+    cond do
+      is_nil(scope) ->
+        {:noreply, assign(socket, :form_error, "Choose an imported log first.")}
+
+      text == "" ->
+        {:noreply, assign(socket, :form_error, "Enter a question about this log.")}
+
+      params["model"] != "claude-opus-5-5" ->
+        {:noreply, assign(socket, :form_error, "Choose a model for this question.")}
+
+      true ->
+        ask(socket, scope.scope, text, params["model"])
+    end
+  end
+
+  @impl true
+  def handle_info({:analysis_question, id, {:text_delta, text}}, socket) do
+    {:ok, state, page, []} = delta(socket, id, text)
+    {:noreply, assign(socket, page_state: state, page: page)}
+  end
+
+  def handle_info({:analysis_question, _id, _event}, socket) do
+    questions = Page.questions(socket.assigns.log)
+    selected = socket.assigns.page.question
+    question = if selected, do: Enum.find(questions, &(&1.id == selected.id))
+    {:noreply, socket |> assign(:questions, questions) |> project(socket.assigns.log, question)}
+  end
+
+  defp delta(socket, id, text) do
+    case PageState.step(socket.assigns.page_state, :delta, %{
+           socket.assigns.page
+           | input: {id, text}
+         }) do
+      {:ok, state, page, _effects} -> {:ok, state, page, []}
+    end
+  end
+
+  defp ask(socket, scope, text, model) do
+    opts = Application.get_env(:we_go_next, :analysis_question_options, [])
+
+    case Analysis.ask(scope, text, Keyword.merge(opts, model: model, subscribe: true)) do
+      {:ok, question, _pid} ->
+        {:noreply,
+         socket
+         |> assign(
+           question_text: "",
+           form_error: nil,
+           subscribed: MapSet.put(socket.assigns.subscribed, question.id)
+         )
+         |> push_patch(to: ~p"/analysis?#{%{log: socket.assigns.log.id, question: question.id}}")}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, :form_error, reason)}
+    end
+  end
+
+  defp project(socket, log, question) do
+    {:ok, state, page, [:restore]} =
+      PageState.step(socket.assigns.page_state, :snapshot, %{
+        socket.assigns.page
+        | input: %{log: log, question: question}
+      })
+
+    assign(socket, page_state: state, page: page)
+  end
+
+  defp subscribe(socket, questions) do
+    ids = MapSet.new(questions, & &1.id)
+
+    if connected?(socket) do
+      for id <- MapSet.difference(ids, socket.assigns.subscribed),
+          do: Analysis.subscribe_question(id)
+
+      for id <- MapSet.difference(socket.assigns.subscribed, ids),
+          do: Phoenix.PubSub.unsubscribe(WeGoNext.PubSub, Analysis.QuestionRunner.topic(id))
+    end
+
+    assign(socket, :subscribed, ids)
+  end
+
+  defp select_log(logs, nil) do
+    displayed = FileWatcher.displayed_file()
+    Enum.find(logs, &(displayed && &1.id == displayed.id)) || List.first(logs)
+  end
+
+  defp select_log(logs, id), do: Enum.find(logs, &(to_string(&1.id) == id))
+
+  defp questions_at(questions, scopes, key),
+    do: Enum.filter(questions, &(Page.scope_key(&1, scopes) == key))
+
+  defp selected?(nil, _), do: false
+  defp selected?(question, id), do: question.id == id
+  defp scope_label(scopes, key), do: Enum.find(scopes, &(&1.key == key)).label
+  defp count_label(count, noun), do: "#{count} #{noun}#{if count == 1, do: "", else: "s"}"
+  defp status("draft"), do: "Starting"
+  defp status("thinking"), do: "Examining the log"
+  defp status("calling_tool"), do: "Checking evidence"
+  defp status("writing"), do: "Writing the answer"
+  defp status("computing"), do: "Computing"
+  defp status("answered"), do: "Answered"
+  defp status("judged"), do: "Reviewed"
+  defp status("limit_hit"), do: "Stopped at a limit"
+  defp status("cancelled"), do: "Cancelled"
+  defp status(_), do: "Analysis failed"
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <header class="mb-8 flex flex-wrap items-center justify-between gap-4">
+      <h1 class="text-2xl font-bold text-wow-gold">Analysis</h1>
+      <nav aria-label="Main navigation" class="flex flex-wrap gap-4 text-sm text-zinc-400">
+        <.link navigate={~p"/"} class="hover:text-zinc-200">Encounters</.link>
+        <.link navigate={~p"/logs"} class="hover:text-zinc-200">Logs</.link>
+        <span aria-current="page" class="text-zinc-100">Analysis</span>
+        <.link navigate={~p"/failures"} class="hover:text-zinc-200">Failures</.link>
+        <.link navigate={~p"/settings"} class="hover:text-zinc-200">Settings</.link>
+      </nav>
+    </header>
+    <form :if={@logs != []} phx-change="select_log" class="mb-6">
+      <label for="analysis-log" class="mb-2 block text-sm font-medium text-zinc-300">Raid night / log</label>
+      <select id="analysis-log" name="log" class="w-full rounded-lg border-zinc-700 bg-zinc-800 text-zinc-100">
+        <option value="" disabled selected={is_nil(@log)}>Choose an imported log</option>
+        <option :for={log <- @logs} value={log.id} selected={@log && @log.id == log.id}>
+          {CombatLogFile.raid_night_name(log)} · {Path.basename(log.file_path)}
+        </option>
+      </select>
+    </form>
+    <section :if={@page_state == :no_log} id="analysis-no-log" class="rounded-xl border border-zinc-700 bg-zinc-800/50 px-8 py-12 text-center">
+      <h2 class="text-lg font-semibold">Choose an imported log</h2>
+      <p class="mx-auto mt-2 max-w-lg text-sm text-zinc-400">Analysis works over a raid night’s imported combat log. Import a log, then ask about the night, an encounter, or a pull.</p>
+      <.link navigate={~p"/logs"} class="mt-6 inline-block text-sm text-blue-400 hover:text-blue-300">Open Logs →</.link>
+    </section>
+    <div :if={@log} class="grid items-start gap-6 md:grid-cols-[17rem_minmax(0,1fr)]">
+      <aside id="question-tree" aria-label="Questions by scope" class="min-w-0 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
+        <h2 class="px-2 pb-3 pt-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{CombatLogFile.raid_night_name(@log)}</h2>
+        <div :for={scope <- @scopes} data-scope={scope.key} class="min-w-0" style={"margin-left: #{scope.depth * 10}px"}>
+          <.link patch={~p"/analysis?#{%{log: @log.id, scope: scope.key}}"}
+            class={["my-1 block break-words rounded-md px-2 py-2 text-sm hover:bg-zinc-700/60", @scope_key == scope.key && is_nil(@page.question) && "bg-zinc-700/60 text-zinc-100", "text-zinc-300"]}>
+            {scope.label}
+          </.link>
+          <.link :for={question <- questions_at(@questions, @scopes, scope.key)}
+            id={"question-#{question.id}"} patch={~p"/analysis?#{%{log: @log.id, question: question.id}}"}
+            title={question.text}
+            aria-current={if selected?(@page.question, question.id), do: "true", else: "false"}
+            class={["ml-2 mb-1 block break-words rounded-md border-l-2 px-3 py-2 text-sm hover:bg-zinc-700/60", if(selected?(@page.question, question.id), do: "border-blue-400 bg-zinc-700/60 text-zinc-100", else: "border-zinc-600 text-zinc-400")] }>
+            <span class="line-clamp-3">{question.text}</span>
+            <span class="mt-1 block text-xs text-zinc-400">{status(question.state)}</span>
+          </.link>
+        </div>
+        <p :if={@questions == []} class="px-2 py-4 text-xs leading-5 text-zinc-500">No questions yet. Select a scope, then ask your first question.</p>
+      </aside>
+      <div class="min-w-0 space-y-6">
+        <section :if={@page.question} id="selected-question" class="min-w-0 rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
+          <p class="mb-2 break-words text-xs font-medium uppercase tracking-wide text-zinc-400">{scope_label(@scopes, @scope_key)}</p>
+          <h2 class="break-words text-xl font-semibold leading-7">{@page.question.text}</h2>
+          <div id="analysis-progress" role="status" class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+            <span class="text-zinc-300">{status(@page.question.state)}</span>
+            <span>{count_label(@page.question.lifecycle["model_calls"] || 0, "completed request")}</span>
+            <span>{count_label(@page.question.lifecycle["recorded"] || 0, "evidence check")}</span>
+            <span>{@page.question.model}</span>
+          </div>
+          <p :if={@page.question.error} role="alert" class="mt-4 break-words rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">{@page.question.error}</p>
+          <article id="analysis-answer" aria-label="Answer" class="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-zinc-200">{@page.text}</article>
+          <p :if={@page_state == :running && @page.text == ""} class="mt-4 text-sm text-zinc-400">Checking the log. The answer will appear here as it is written.</p>
+        </section>
+        <section :if={is_nil(@page.question)} id="analysis-empty" class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
+          <h2 class="text-xl font-semibold">Ask about this raid night</h2>
+          <p class="mt-2 text-sm leading-6 text-zinc-400">Look into a wipe, compare attempts, or check a player’s mechanic mistakes. Answers can take a few minutes. Select a question in the tree to return to it.</p>
+        </section>
+        <section class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
+          <form id="ask-question" phx-submit="ask" phx-change="edit_question" class="space-y-4">
+            <div>
+              <label for="question-text" class="mb-2 block text-sm font-medium text-zinc-200">New question · {scope_label(@scopes, @scope_key)}</label>
+              <textarea id="question-text" name="question[text]" required rows="3" maxlength="12000" placeholder="What kept killing us on these pulls?" class="w-full rounded-lg border-zinc-600 bg-zinc-900 text-sm text-zinc-100 placeholder:text-zinc-500">{@question_text}</textarea>
+            </div>
+            <div class="flex flex-wrap items-end justify-between gap-4">
+              <div class="min-w-0 flex-1">
+                <label for="question-model" class="mb-2 block text-xs text-zinc-400">Model for this question</label>
+                <select id="question-model" name="question[model]" required class="w-full rounded-lg border-zinc-600 bg-zinc-900 text-sm text-zinc-100">
+                  <option value="" selected={@model == ""}>Choose a model</option>
+                  <option value="claude-opus-5-5" selected={@model == "claude-opus-5-5"}>Claude Opus 5.5</option>
+                </select>
+              </div>
+              <button type="submit" phx-disable-with="Starting…" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">Ask</button>
+            </div>
+            <p :if={@form_error} id="question-error" role="alert" class="break-words text-sm text-red-300">{@form_error}</p>
+          </form>
+        </section>
+      </div>
+    </div>
+    """
+  end
+end

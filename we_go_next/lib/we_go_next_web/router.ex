@@ -19,6 +19,7 @@ defmodule WeGoNextWeb.Router do
 
     live("/", EncounterLive.Index, :index)
     live("/logs", LogLive.Index, :index)
+    live("/analysis", AnalysisLive.Index, :index)
     live("/encounters/:source_encounter_key", EncounterLive.Show, :show)
     live("/failures", FailureLive.Index, :index)
     live("/settings", SettingsLive, :index)
