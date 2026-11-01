@@ -21,6 +21,13 @@ defmodule WeGoNext.CombatLogParser do
   milliseconds relative to the supplied encounter start timestamp. Nil bounds
   are unrestricted. Events without a requested field cannot match that filter.
 
+  `scan_boundaries/2` returns tagged records: `:encounter` contains a completed
+  boss pull; `:challenge_mode_start` and `:challenge_mode_end` are run metadata;
+  `:orphan_encounter_end` contains only `:end_byte` for diagnostics. Consumers
+  projecting boss encounters must select `boundary_type: :encounter`, not assume
+  every scanner record has an encounter start. Metadata is not a safe completed
+  pull cursor when an earlier boss pull is still open.
+
   Byte ranges are `[start_byte, end_byte)`, with line-aligned bounds supplied by
   encounter boundaries. As with imports, only newline-terminated lines are
   parsed (including CRLF). Events retain file order. This low-level reader does

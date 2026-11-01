@@ -200,6 +200,7 @@ defmodule WeGoNext.Importer do
 
     case CombatLogParser.scan_boundaries(clf.file_path, start_byte) do
       {:ok, boundaries, end_byte} ->
+        boundaries = Enum.filter(boundaries, &importable_boundary?(&1, clf))
         parsed_end_byte = completed_boundary_end_byte(boundaries, start_byte)
 
         results =
@@ -285,6 +286,20 @@ defmodule WeGoNext.Importer do
           {:skip, clf}
       end
     end
+  end
+
+  # Challenge-mode records describe a run, not a completed boss pull. Orphan
+  # encounter ends have no byte range to project. Neither can advance the cursor:
+  # a boss pull may still be open before this metadata in an appended live log.
+  defp importable_boundary?(%{boundary_type: :encounter}, _clf), do: true
+
+  defp importable_boundary?(%{boundary_type: type} = boundary, clf) do
+    Logger.warning(
+      "Skipping #{type} in combat log #{clf.file_path}: not a completed encounter " <>
+        "(byte #{Map.get(boundary, :end_byte) || Map.get(boundary, :start_byte)})"
+    )
+
+    false
   end
 
   defp completed_boundary_end_byte([], start_byte), do: start_byte
