@@ -111,7 +111,9 @@ night continuations against the unchanged executor boundary.
 
 `wipe_cause(pulls)` reads only `gold.fact_wipe_cause` and freshness metadata.
 Its envelope data has `deciding_deaths`, `most_common_deciding_killing_blow`,
-`model_calls: 0` and `model_cost_usd: 0`. Each fact row includes pull id, rank,
+`model_calls: 0` and `model_cost_usd: 0`. The most common blow counts deaths
+across all requested pulls, breaks ties by spell id, and is null unless some
+killing blow occurs at least twice (a count-1 "most common" is noise). Each fact row includes pull id, rank,
 player, pull-relative death time, recorded killing-blow spell/source, catalog
 mechanic/type, nullable avoidability, derivation version and rebuild time.
 Evidence cites `gold.fact_wipe_cause`, pull start and `ms_into_fight`.
