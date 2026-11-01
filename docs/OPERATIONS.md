@@ -33,6 +33,22 @@ decision; this catalog change does not change Settings or the active watch.
 
 Imports are incremental by `combat_log_files.last_parsed_byte`. Re-importing an unchanged log should add zero encounters.
 
+### Live/archive fingerprints
+
+`combat_log_files.head_bytes` records the actual fingerprint sample length.
+Empty/short heads are provisional and refresh on import/sync as the file grows;
+4,096-byte heads stay fixed. Archives match a short head using its exact saved
+prefix length, never a guessed length from `file_size`. Legacy nonempty hashes
+with unknown lengths still require a full-head match. Missing/empty hashes use
+the existing user/filename/size fallback and emit a warning. Reconciliation
+repairs empty legacy fingerprints on the next discovery or missing-file sync.
+
+Hash repairs also update existing gold provenance for the old path/hash without
+changing pull IDs, document keys, or derivation stamps. Force reimport is still
+needed to rebuild stale silver/gold rows. See
+[`docs/state-machines/fingerprint`](state-machines/fingerprint/README.md)
+for the policy table and model checks.
+
 The Settings page says “Import” and “Current Log” because live append tracking
 is tied to the selected current log. WoW appends only to the newest active log.
 Older logs and archive logs are useful for review and force-reimport, not live

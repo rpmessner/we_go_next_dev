@@ -1,0 +1,14 @@
+---
+title: "Live log fingerprint policy"
+---
+stateDiagram-v2
+  s0: No head evidence
+  s1: Legacy: unknown length, full match only
+  s2: Short head: exact prefix
+  s3: Full head: frozen
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: read current head [empty or provisional]
+  s0 --> s3: read current head [empty or provisional]
+  s2 --> s0: read current head [empty or provisional]
+  s2 --> s3: read current head [empty or provisional]

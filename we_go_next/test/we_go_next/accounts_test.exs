@@ -7,6 +7,7 @@ defmodule WeGoNext.AccountsTest do
 
   setup do
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+    Ecto.Adapters.SQL.Sandbox.mode(Repo, {:shared, self()})
 
     dir = Path.join(System.tmp_dir!(), "wgn-accounts-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -43,7 +44,9 @@ defmodule WeGoNext.AccountsTest do
 
     assert {:ok, [%{full_path: ^file_path, source: :live}]} = Accounts.list_combat_logs(user)
 
-    assert Repo.get!(CombatLogFile, combat_log_file.id).head_sha256 == sha256(content)
+    updated = Repo.get!(CombatLogFile, combat_log_file.id)
+    assert updated.head_sha256 == sha256(content)
+    assert updated.head_bytes == byte_size(content)
   end
 
   test "list_combat_logs includes live and warcraftlogs archive files", %{dir: dir, user: user} do

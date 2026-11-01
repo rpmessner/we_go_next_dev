@@ -55,14 +55,15 @@ defmodule WeGoNext.Gold.EncounterIdentity do
   end
 
   defp source_identity_query(%CombatLogFile{} = combat_log_file, start_bytes) do
-    DimEncounter
-    |> where([dim], dim.start_byte in ^start_bytes)
-    |> then(fn query ->
-      if is_binary(combat_log_file.head_sha256) do
-        where(query, [dim], dim.source_head_sha256 == ^combat_log_file.head_sha256)
-      else
-        where(query, [dim], dim.source_file_path == ^combat_log_file.file_path)
-      end
-    end)
+    # LiveViews can retain the empty/short registration snapshot while ingest
+    # refreshes its fingerprint. Resolve against the persisted identity in one read.
+    from(dim in DimEncounter,
+      join: file in CombatLogFile,
+      on: file.id == ^combat_log_file.id,
+      where: dim.start_byte in ^start_bytes,
+      where:
+        (not is_nil(file.head_sha256) and dim.source_head_sha256 == file.head_sha256) or
+          (is_nil(file.head_sha256) and dim.source_file_path == file.file_path)
+    )
   end
 end

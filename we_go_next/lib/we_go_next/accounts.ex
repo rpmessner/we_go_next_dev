@@ -8,7 +8,7 @@ defmodule WeGoNext.Accounts do
   alias WeGoNext.{CombatLogFile, FileWatcher, Repo}
   alias WeGoNext.Accounts.SecretBox
   alias WeGoNext.Accounts.User
-  alias WeGoNext.Bronze.{CombatLogReconciler, FileFingerprint}
+  alias WeGoNext.Bronze.CombatLogReconciler
 
   @log_sources [
     %{source: :live, directory: nil, prefix: "WoWCombatLog-"},
@@ -214,12 +214,8 @@ defmodule WeGoNext.Accounts do
   defp maybe_backfill_head_sha256(full_path, %User{id: user_id}) do
     case Repo.get_by(CombatLogFile, file_path: full_path, user_id: user_id) do
       %CombatLogFile{head_sha256: nil} = combat_log_file ->
-        case FileFingerprint.head_sha256(full_path) do
-          {:ok, head_sha256} ->
-            combat_log_file
-            |> Ecto.Changeset.change(%{head_sha256: head_sha256})
-            |> Repo.update()
-
+        case WeGoNext.FileIngest.run(combat_log_file, :sync, &CombatLogFile.refresh_fingerprint/1) do
+          {:ok, _file} ->
             :ok
 
           {:error, reason} ->

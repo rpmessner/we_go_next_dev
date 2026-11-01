@@ -7,6 +7,7 @@ defmodule WeGoNext.Bronze.CombatLogReconciler do
   require Logger
 
   alias WeGoNext.Accounts.User
+  alias WeGoNext.Bronze.{FileFingerprint, FingerprintLifecycle}
   alias WeGoNext.{CombatLogFile, Repo}
 
   @live_prefix "WoWCombatLog-"
@@ -69,26 +70,36 @@ defmodule WeGoNext.Bronze.CombatLogReconciler do
   defp update_live_file(nil, _archive_attrs), do: {:ok, nil}
 
   defp update_live_file(%CombatLogFile{} = combat_log_file, archive_attrs) do
-    combat_log_file
-    |> Ecto.Changeset.change(%{
+    CombatLogFile.update_file_identity(combat_log_file, %{
       file_path: archive_attrs.file_path,
       file_size: archive_attrs.file_size,
       file_mtime: archive_attrs.file_mtime,
       source: :warcraftlogs_archive,
       watch_enabled: false,
-      head_sha256: archive_attrs.head_sha256
+      head_sha256: archive_attrs.head_sha256,
+      head_bytes: archive_attrs.head_bytes
     })
-    |> Repo.update()
   end
 
-  defp fingerprint_match?(%CombatLogFile{head_sha256: hash}, archive_attrs, _archive_path)
-       when is_binary(hash) do
-    hash == archive_attrs.head_sha256
+  defp fingerprint_match?(file, attrs, archive_path) do
+    state = FingerprintLifecycle.state(file)
+    {:ok, ^state, _, [effect]} = FingerprintLifecycle.step(state, :archive, %{})
+    match_fingerprint(effect, file, attrs, archive_path)
   end
 
-  defp fingerprint_match?(%CombatLogFile{} = combat_log_file, _archive_attrs, archive_path) do
+  defp match_fingerprint(:compare_head, file, attrs, _path),
+    do: file.head_sha256 == attrs.head_sha256
+
+  defp match_fingerprint(:compare_prefix, file, _attrs, path) do
+    case FileFingerprint.read(path, file.head_bytes) do
+      {:ok, head} -> head.head_sha256 == file.head_sha256 and head.head_bytes == file.head_bytes
+      {:error, _} -> false
+    end
+  end
+
+  defp match_fingerprint(:weak_match, file, _attrs, path) do
     Logger.warning(
-      "Reconciling archived combat log #{archive_path} to live row #{combat_log_file.id} without head_sha256"
+      "Reconciling archived combat log #{path} to live row #{file.id} without head_sha256 evidence (missing or empty head)"
     )
 
     true

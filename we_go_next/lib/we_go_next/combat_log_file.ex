@@ -5,9 +5,11 @@ defmodule WeGoNext.CombatLogFile do
   """
   use Ecto.Schema
   import Ecto.Changeset
+  import Ecto.Query
 
   alias WeGoNext.Accounts.User
-  alias WeGoNext.Bronze.FileFingerprint
+  alias WeGoNext.Bronze.{FileFingerprint, FingerprintLifecycle}
+  alias WeGoNext.Repo
 
   @sources [:live, :warcraftlogs_archive]
   @archive_prefix "Archive-WoWCombatLog-"
@@ -59,6 +61,7 @@ defmodule WeGoNext.CombatLogFile do
     )
 
     field(:head_sha256, :string)
+    field(:head_bytes, :integer)
     field(:warcraft_logs_report_url, :string)
     field(:warcraft_logs_report_code, :string)
     field(:warcraft_logs_fight_id, :integer)
@@ -83,6 +86,7 @@ defmodule WeGoNext.CombatLogFile do
       :last_parsed_at,
       :source,
       :head_sha256,
+      :head_bytes,
       :warcraft_logs_report_url,
       :warcraft_logs_report_code,
       :warcraft_logs_fight_id,
@@ -94,6 +98,8 @@ defmodule WeGoNext.CombatLogFile do
     |> validate_required([:file_path, :user_id, :source])
     |> validate_inclusion(:source, @sources)
     |> validate_format(:head_sha256, ~r/\A[0-9a-f]{64}\z/)
+    |> validate_number(:head_bytes, greater_than_or_equal_to: 0, less_than_or_equal_to: 4096)
+    |> check_constraint(:head_bytes, name: :combat_log_files_head_bytes_check)
     |> unique_constraint(:file_path)
     |> check_constraint(:source, name: :combat_log_files_source_check)
   end
@@ -164,7 +170,7 @@ defmodule WeGoNext.CombatLogFile do
     source = Keyword.get(opts, :source, source_from_path(file_path))
 
     with {:ok, %{size: size, mtime: mtime}} <- File.stat(file_path),
-         {:ok, head_sha256} <- FileFingerprint.head_sha256(file_path) do
+         {:ok, head} <- FileFingerprint.read(file_path) do
       mtime_dt = NaiveDateTime.from_erl!(mtime) |> DateTime.from_naive!("Etc/UTC")
 
       {:ok,
@@ -173,13 +179,52 @@ defmodule WeGoNext.CombatLogFile do
          file_size: size,
          file_mtime: mtime_dt,
          source: source,
-         head_sha256: head_sha256,
+         head_sha256: head.head_sha256,
+         head_bytes: head.head_bytes,
          user_id: user_id,
          last_parsed_byte: 0
        }}
     else
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  @doc "Refreshes an empty/short head under the ingest writer lock; full and unknown legacy heads stay fixed."
+  def refresh_fingerprint(%__MODULE__{} = file) do
+    state = FingerprintLifecycle.state(file)
+    {:ok, _, _, effects} = FingerprintLifecycle.step(state, :refresh, %{head_bytes: nil})
+    refresh_fingerprint(effects, state, file)
+  end
+
+  defp refresh_fingerprint([], _state, file), do: {:ok, file}
+
+  defp refresh_fingerprint([:read_head], state, file) do
+    with {:ok, head} <- FileFingerprint.read(file.file_path),
+         {:ok, _, _, [:store]} <- FingerprintLifecycle.step(state, :refresh, head) do
+      update_file_identity(file, head)
+    end
+  end
+
+  @doc "Updates bronze identity and existing gold provenance atomically without changing pull IDs or document keys."
+  def update_file_identity(%__MODULE__{} = file, attrs) do
+    Repo.transaction(fn ->
+      updated = file |> Ecto.Changeset.change(attrs) |> Repo.update!()
+
+      if updated.head_sha256 != file.head_sha256 do
+        # Keep pull IDs, facts, derivation stamps and durable document keys intact.
+        Repo.update_all(provenance_query(file), set: [source_head_sha256: updated.head_sha256])
+      end
+
+      updated
+    end)
+  end
+
+  defp provenance_query(file) do
+    query = from(d in WeGoNext.Gold.DimEncounter, where: d.source_file_path == ^file.file_path)
+
+    if is_nil(file.head_sha256),
+      do: where(query, [d], is_nil(d.source_head_sha256)),
+      else: where(query, [d], d.source_head_sha256 == ^file.head_sha256)
   end
 
   defp source_from_path(file_path) do
