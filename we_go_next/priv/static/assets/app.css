@@ -2336,6 +2336,109 @@ select {
   color: rgb(161 161 170 / var(--tw-text-opacity));
 }
 
+/* Model answers share the review panel's restrained type and spacing. */
+
+.analysis-markdown > * + * {
+  margin-top: 1rem;
+}
+
+.analysis-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  --tw-text-opacity: 1;
+  color: rgb(244 244 245 / var(--tw-text-opacity));
+  margin-top: 1.5rem;
+  line-height: 1.5;
+}
+
+.analysis-markdown > :first-child {
+  margin-top: 0;
+}
+
+.analysis-markdown h1 {
+  font-size: 1.25rem;
+}
+
+.analysis-markdown h2 {
+  font-size: 1.125rem;
+}
+
+.analysis-markdown strong {
+  font-weight: 600;
+  --tw-text-opacity: 1;
+  color: rgb(244 244 245 / var(--tw-text-opacity));
+}
+
+.analysis-markdown ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+.analysis-markdown ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+}
+
+.analysis-markdown li + li {
+  margin-top: .5rem;
+}
+
+.analysis-markdown li > :is(ul, ol, p) {
+  margin-top: .5rem;
+}
+
+.analysis-markdown li > p:first-child {
+  margin-top: 0;
+}
+
+.analysis-markdown li::marker {
+  --tw-text-opacity: 1;
+  color: rgb(161 161 170 / var(--tw-text-opacity));
+}
+
+.analysis-markdown code {
+  border-radius: 0.25rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(24 24 27 / var(--tw-bg-opacity));
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  --tw-text-opacity: 1;
+  color: rgb(228 228 231 / var(--tw-text-opacity));
+}
+
+.analysis-markdown pre {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(24 24 27 / var(--tw-bg-opacity));
+  padding: 0.75rem;
+}
+
+.analysis-markdown pre code {
+  padding: 0;
+}
+
+.analysis-markdown blockquote {
+  border-left-width: 2px;
+  --tw-border-opacity: 1;
+  border-color: rgb(82 82 91 / var(--tw-border-opacity));
+  padding-left: 1rem;
+  --tw-text-opacity: 1;
+  color: rgb(161 161 170 / var(--tw-text-opacity));
+}
+
+.analysis-markdown hr {
+  --tw-border-opacity: 1;
+  border-color: rgb(63 63 70 / var(--tw-border-opacity));
+}
+
+.analysis-markdown del {
+  text-decoration: line-through;
+}
+
 .placeholder\:text-zinc-500::-moz-placeholder {
   --tw-text-opacity: 1;
   color: rgb(113 113 122 / var(--tw-text-opacity));

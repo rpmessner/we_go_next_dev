@@ -24,7 +24,63 @@ defmodule WeGoNext.Integration.Pages.AnalysisPage do
   def assert_running(session),
     do: assert_has(session, css("#analysis-progress", text: "Examining the log"))
 
-  def assert_answer(session, text), do: assert_has(session, css("#analysis-answer", text: text))
+  def assert_writing(session),
+    do: assert_has(session, css("#analysis-progress", text: "Writing the answer"))
+
+  def assert_answer(session, text) do
+    # Markdown paragraphs have semantic spacing rather than literal blank-line text.
+    text
+    |> String.split("\n\n", trim: true)
+    |> Enum.reduce(session, fn paragraph, browser ->
+      assert_has(browser, css("#analysis-answer", text: paragraph))
+    end)
+  end
+
+  def assert_markdown_answer(session) do
+    session
+    |> assert_has(css("#analysis-answer > p strong", text: "Kahnu"))
+    |> assert_has(css("#analysis-answer ol > li strong", text: "2:35, Kahnu dies."))
+    |> assert_has(css("#analysis-answer ol ul li", text: "three Viscous Cyst ticks"))
+    |> assert_has(css("#analysis-answer li button", text: "2:26–2:35, deaths"))
+  end
+
+  def markdown_streaming_tail_shots(session) do
+    for {size, resize} <- [{"desktop", &desktop/1}, {"390", &mobile/1}] do
+      resize.(session)
+      |> execute_script(
+        "document.querySelector('#analysis-answer > ol > li:last-child').scrollIntoView({block: 'end'});"
+      )
+      |> assert_no_overflow()
+      |> screenshot("markdown_streaming_tail_#{size}")
+    end
+
+    session
+  end
+
+  def markdown_detail_shots(session) do
+    for {size, resize} <- [{"desktop", &desktop/1}, {"390", &mobile/1}] do
+      browser = resize.(session)
+
+      execute_script(
+        browser,
+        "document.querySelector('#analysis-answer ol ul').scrollIntoView({block: 'start'});"
+      )
+      |> assert_no_overflow()
+      |> screenshot("markdown_nested_#{size}")
+
+      execute_script(
+        browser,
+        "document.querySelector('#analysis-answer > p:last-child').scrollIntoView({block: 'end'});"
+      )
+      |> assert_no_overflow()
+      |> screenshot("markdown_end_#{size}")
+    end
+
+    session
+  end
+
+  def inspect_markdown_citation(session),
+    do: click(session, css("#analysis-answer li button", text: "2:26–2:35, deaths"))
 
   def assert_unknown_cost(session),
     do:

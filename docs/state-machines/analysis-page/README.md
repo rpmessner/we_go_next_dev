@@ -99,6 +99,31 @@ deadlock checking passed. Its Death Recap / Back rule is exercised against the a
 route, stable death anchor and return question URL in both LiveView and browser tests. The
 Analysis projection deliberately does not duplicate Phoenix router state or question execution.
 
+## Answer Markdown (we-cqa.14)
+
+`AnswerMarkdown` is a stateless projection of the page's accumulated text and recorded
+Tool evidence. `earmark_parser` supplies the AST; recursive HEEx components own all markup.
+Headings, emphasis, paragraphs, nested lists and code render without passing model HTML or
+attributes to the browser. Raw HTML wrappers and unsupported nodes are inert; their text
+children remain visible. Markdown links do not create external navigation, and images do
+not load. Only known evidence citations create buttons, using the existing Tool-level
+`AnswerReview` lookup rather than inventing an exact row match.
+
+Both saved and streaming answers use this projection. Unfinished emphasis stays literal;
+an empty final list marker stays visible until its content arrives. Code blocks retain
+literal markers. No lifecycle state, event, effect, or buffering policy changed, so this
+addition needs no new state machine or TLA+ model. Renderer tests exercise every prefix of
+a mixed Markdown/HTML example; the existing page-state properties still cover selection,
+late deltas and stopped questions.
+
+The fixture `test/fixtures/analysis/sszorak_pull_5.md` is the final assistant text from
+question `d0519f30-80bd-4312-bb76-e25f053b665d`, selected read-only from `analysis.messages`.
+LiveView tests use the saved shape and exercise citations inside lists and emphasis.
+`test/features/analysis_markdown_test.exs` captures answered and streaming states at desktop
+and 390px, plus nested lists, the answer's end and the evidence inspector. Screenshots go
+to `/tmp/briefs/wgn-markdown-shots/`; run with `MIX_TEST_PARTITION=_md TEST_PORT=4044` and
+the chromium shim on `PATH` after `MIX_ENV=test mix assets.build`.
+
 ## Regenerate
 
 From the repository root, use a fresh output directory:
