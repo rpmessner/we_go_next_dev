@@ -306,6 +306,172 @@ defmodule WeGoNext.Bronze.CombatLogReconcilerTest do
     assert log =~ "no archived replacement found"
   end
 
+  @tag capture_log: true
+  test "an empty live registration grows and reconciles after archiving", %{
+    dir: dir,
+    archive_dir: archive_dir,
+    user: user
+  } do
+    live_path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    archive_path = Path.join(archive_dir, "Archive-WoWCombatLog-071926_110643.txt")
+    File.write!(live_path, "")
+    assert {:ok, %{file: live}} = Importer.import_log(live_path, user.id)
+    content = File.read!("test/fixtures/fingerprint/retail-boundaries.txt")
+    File.write!(live_path, content)
+    File.rename!(live_path, archive_path)
+
+    assert {:ok, %CombatLogFile{} = archived} = CombatLogReconciler.reconcile_missing_file(live)
+    assert archived.id == live.id
+    assert archived.file_path == archive_path
+    assert archived.head_sha256 == sha256(content)
+  end
+
+  test "a short live registration matches only its exact archive prefix", %{
+    dir: dir,
+    archive_dir: archive_dir,
+    user: user
+  } do
+    live_path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    archive_path = Path.join(archive_dir, "Archive-WoWCombatLog-071926_110643.txt")
+    content = File.read!("test/fixtures/fingerprint/retail-boundaries.txt")
+    [header | _] = String.split(content, "\n")
+    File.write!(live_path, header <> "\n")
+    {:ok, attrs} = CombatLogFile.attrs_from_file(live_path, user.id)
+    live = insert_combat_log_file!(attrs)
+    File.write!(archive_path, "X" <> content)
+    assert {:ok, nil} = CombatLogReconciler.reconcile_archive_move(archive_path, user.id)
+    File.write!(archive_path, content)
+    File.rm!(live_path)
+    assert {:ok, %CombatLogFile{} = archived} = CombatLogReconciler.reconcile_missing_file(live)
+    assert archived.id == live.id
+    assert archived.head_sha256 == sha256(content)
+  end
+
+  test "sync refreshes a growing provisional head and freezes a full head", %{
+    dir: dir,
+    user: user
+  } do
+    path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    File.write!(path, "")
+    {:ok, %{file: empty}} = Importer.import_log(path, user.id)
+    content = File.read!("test/fixtures/fingerprint/retail-boundaries.txt")
+    File.write!(path, content)
+    {:ok, %{file: short}} = Importer.sync_log(empty)
+    assert short.head_sha256 == sha256(content)
+    assert short.head_bytes == byte_size(content)
+    File.write!(path, content <> String.duplicate("\n", 5000))
+    {:ok, %{file: full}} = Importer.sync_log(short)
+    expected = sha256(binary_part(File.read!(path), 0, 4096))
+    assert full.head_sha256 == expected
+    assert full.head_bytes == 4096
+    original = Repo.one!(WeGoNext.Gold.DimEncounter)
+    File.write!(path, "tail\n", [:append])
+    {:ok, %{file: grown}} = Importer.sync_log(full)
+    assert grown.head_sha256 == expected
+
+    {:ok, %{medallion_results: [{:ok, result}]}} =
+      Importer.import_log(path, user.id, force_reimport: true)
+
+    assert result.dim_encounter_id == original.id
+    assert Repo.aggregate(WeGoNext.Gold.DimEncounter, :count) == 1
+  end
+
+  @tag capture_log: true
+  test "legacy empty repair and force reimport refresh the original gold pull", %{
+    dir: dir,
+    archive_dir: archive_dir,
+    user: user
+  } do
+    path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    archive_path = Path.join(archive_dir, "Archive-WoWCombatLog-071926_110643.txt")
+    File.cp!("test/fixtures/fingerprint/retail-boundaries.txt", path)
+    File.write!(path, String.duplicate("\n", 5000), [:append])
+    {:ok, %{file: file, new_encounters: 1}} = Importer.import_log(path, user.id)
+    dim = Repo.one!(WeGoNext.Gold.DimEncounter)
+    empty_hash = sha256("")
+
+    legacy =
+      file
+      |> Ecto.Changeset.change(
+        head_sha256: empty_hash,
+        head_bytes: nil,
+        file_size: File.stat!(path).size
+      )
+      |> Repo.update!()
+
+    legacy_key =
+      WeGoNext.Mirror.Keys.source_encounter_key(%{dim | source_head_sha256: empty_hash})
+
+    dim =
+      dim
+      |> Ecto.Changeset.change(
+        source_head_sha256: empty_hash,
+        source_encounter_key: legacy_key,
+        silver_death_derivation_version: 0,
+        wipe_cause_derivation_version: 0,
+        failure_derivation_version: 0
+      )
+      |> Repo.update!()
+
+    File.rename!(path, archive_path)
+    assert {:ok, %CombatLogFile{} = archived} = CombatLogReconciler.reconcile_missing_file(legacy)
+
+    assert {:ok, %{new_encounters: 1, medallion_results: [{:ok, result}]}} =
+             Importer.import_log(archived.file_path, user.id, force_reimport: true)
+
+    assert result.dim_encounter_id == dim.id
+    assert Repo.aggregate(WeGoNext.Gold.DimEncounter, :count) == 1
+    updated = Repo.get!(WeGoNext.Gold.DimEncounter, dim.id)
+    assert updated.source_encounter_key == dim.source_encounter_key
+
+    assert updated.silver_death_derivation_version ==
+             WeGoNext.Silver.DeathDerivation.current_version()
+
+    assert updated.wipe_cause_derivation_version == WeGoNext.Gold.FactWipeCause.current_version()
+
+    assert updated.failure_derivation_version ==
+             WeGoNext.Gold.FactFailure.Derivation.current_version()
+  end
+
+  test "full heads reject archives differing anywhere inside the window", %{
+    dir: dir,
+    archive_dir: archive_dir,
+    user: user
+  } do
+    path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    archive_path = Path.join(archive_dir, "Archive-WoWCombatLog-071926_110643.txt")
+    content = String.duplicate("x", 4096)
+    File.write!(path, content)
+    {:ok, attrs} = CombatLogFile.attrs_from_file(path, user.id)
+    live = insert_combat_log_file!(attrs)
+    File.rm!(path)
+    File.write!(archive_path, String.duplicate("x", 4095) <> "y" <> "tail")
+    assert {:ok, nil} = CombatLogReconciler.reconcile_missing_file(live)
+    File.write!(archive_path, content <> "tail")
+    assert {:ok, %CombatLogFile{id: id}} = CombatLogReconciler.reconcile_missing_file(live)
+    assert id == live.id
+  end
+
+  test "discovery backfills a missing hash with its sample length", %{
+    dir: dir,
+    archive_dir: archive_dir,
+    user: user
+  } do
+    path = Path.join(dir, "WoWCombatLog-071926_110643.txt")
+    archive_path = Path.join(archive_dir, "Archive-WoWCombatLog-071926_110643.txt")
+    content = File.read!("test/fixtures/fingerprint/retail-boundaries.txt")
+    File.write!(path, binary_part(content, 0, 106))
+    live = insert_combat_log_file!(%{file_path: path, user_id: user.id, file_size: 106})
+    assert {:ok, [_]} = Accounts.list_combat_logs(user)
+    File.write!(path, content)
+    File.rename!(path, archive_path)
+
+    assert {:ok, %CombatLogFile{id: id}} =
+             CombatLogReconciler.reconcile_missing_file(Repo.get!(CombatLogFile, live.id))
+
+    assert id == live.id
+  end
+
   defp insert_combat_log_file!(attrs) do
     attrs =
       Map.merge(

@@ -59,6 +59,24 @@ defmodule WeGoNext.Gold.EncounterIdentityTest do
     assert dim_id == dim_encounter.id
   end
 
+  test "a view holding an old provisional fingerprint resolves current gold identity", %{
+    combat_log_file: stale_file
+  } do
+    public = insert_public_encounter!(stale_file, 1000)
+    dim = insert_dim_encounter!(stale_file, 1000)
+
+    {:ok, _} =
+      CombatLogFile.update_file_identity(stale_file, %{head_sha256: String.duplicate("b", 64)})
+
+    assert %DimEncounter{id: id} =
+             EncounterIdentity.fetch_for_public_encounter(public, stale_file)
+
+    assert id == dim.id
+
+    assert [%EncounterRecord{dim_encounter_id: ^id}] =
+             EncounterIdentity.attach_dim_encounter_ids([public], stale_file)
+  end
+
   defp insert_public_encounter!(%CombatLogFile{} = combat_log_file, start_byte) do
     %EncounterRecord{}
     |> EncounterRecord.changeset(%{

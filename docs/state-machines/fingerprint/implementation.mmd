@@ -1,0 +1,13 @@
+stateDiagram-v2
+  empty --> empty: refresh [unread]
+  empty --> stable: refresh [full]
+  empty --> provisional: refresh [nonempty]
+  empty --> empty: refresh [always]
+  provisional --> provisional: refresh [unread]
+  provisional --> stable: refresh [full]
+  provisional --> provisional: refresh [nonempty]
+  provisional --> empty: refresh [always]
+  empty --> empty: archive [always]
+  provisional --> provisional: archive [always]
+  stable --> stable: archive [always]
+  legacy --> legacy: archive [always]

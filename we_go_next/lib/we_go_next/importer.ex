@@ -265,7 +265,7 @@ defmodule WeGoNext.Importer do
 
   defp ensure_importable_file(%CombatLogFile{} = clf) do
     if File.regular?(clf.file_path) do
-      {:ok, clf}
+      CombatLogFile.refresh_fingerprint(clf)
     else
       case CombatLogReconciler.reconcile_missing_file(clf) do
         {:ok, %CombatLogFile{} = reconciled_clf} ->
