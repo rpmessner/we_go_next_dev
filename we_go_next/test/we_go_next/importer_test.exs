@@ -44,6 +44,84 @@ defmodule WeGoNext.ImporterTest do
     {:ok, dir: dir, user: user}
   end
 
+  test "real M+ metadata is skipped and logged while boss pulls import", %{dir: dir, user: user} do
+    log_path = Path.join(dir, "WoWCombatLog-041526_222621.txt")
+    File.cp!(fixture_path("mplus_boundary_real_slice.txt"), log_path)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:ok, %{new_encounters: 2, medallion_results: results}} =
+                 Importer.import_log(log_path, user.id)
+
+        assert Enum.all?(results, &match?({:ok, _}, &1))
+        assert Repo.aggregate(EncounterRecord, :count) == 2
+        assert Repo.aggregate(DimEncounter, :count) == 2
+      end)
+
+    assert log =~ "challenge_mode_end"
+    assert log =~ "challenge_mode_start"
+    assert log =~ log_path
+  end
+
+  test "orphan encounter end is logged and does not prevent the next pull", %{
+    dir: dir,
+    user: user
+  } do
+    [_start | remaining] =
+      fixture_path("mplus_boundary_real_slice.txt")
+      |> File.read!()
+      |> String.split("\n", trim: true)
+
+    log_path = Path.join(dir, "WoWCombatLog-041526_222621.txt")
+    encounter_lines = Enum.reject(remaining, &String.contains?(&1, "CHALLENGE_MODE_"))
+    File.write!(log_path, Enum.join(encounter_lines, "\n") <> "\n")
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:ok, %{new_encounters: 1}} = Importer.import_log(log_path, user.id)
+        assert Repo.aggregate(EncounterRecord, :count) == 1
+      end)
+
+    assert log =~ "orphan_encounter_end"
+  end
+
+  test "legacy parse ignores scanner diagnostics and run metadata" do
+    assert {:ok, encounters} = WeGoNext.parse(fixture_path("mplus_boundary_real_slice.txt"))
+    assert Enum.map(encounters, & &1.id) == ["3179", "2563"]
+  end
+
+  test "run metadata cannot move the cursor past an open boss pull", %{dir: dir, user: user} do
+    [raid_start, raid_end, orphan_end, run_start, _restart, boss_start, boss_end, run_end] =
+      fixture_path("mplus_boundary_real_slice.txt")
+      |> File.read!()
+      |> String.split("\n", trim: true)
+
+    prefix = Enum.join([raid_start, raid_end], "\n") <> "\n"
+    log_path = Path.join(dir, "WoWCombatLog-041526_222621.txt")
+    File.write!(log_path, prefix)
+    assert {:ok, %{file: file, new_encounters: 1}} = Importer.import_log(log_path, user.id)
+
+    for metadata <- [orphan_end, run_start, run_end] do
+      File.write!(log_path, prefix <> boss_start <> "\n" <> metadata <> "\n")
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:ok, %{file: unchanged, new_encounters: 0}} = Importer.sync_log(file)
+        assert unchanged.last_parsed_byte == byte_size(prefix)
+      end)
+    end
+
+    File.write!(log_path, prefix <> boss_start <> "\n" <> boss_end <> "\n" <> run_end <> "\n")
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      assert {:ok, %{file: completed, new_encounters: 1}} = Importer.sync_log(file)
+
+      assert completed.last_parsed_byte ==
+               byte_size(prefix <> boss_start <> "\n" <> boss_end <> "\n")
+
+      assert Repo.aggregate(EncounterRecord, :count) == 2
+    end)
+  end
+
   test "sync_log fetches existing duplicate encounters without counting them as new", %{
     dir: dir,
     user: user

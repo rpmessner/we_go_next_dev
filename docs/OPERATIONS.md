@@ -33,6 +33,13 @@ decision; this catalog change does not change Settings or the active watch.
 
 Imports are incremental by `combat_log_files.last_parsed_byte`. Re-importing an unchanged log should add zero encounters.
 
+The importer inserts completed boss encounters, not challenge-mode run markers.
+Challenge-mode start/end records and orphan encounter ends are skipped with a
+warning containing the file path and byte offset. Other boss pulls still import.
+Only completed boss pulls advance the cursor, so trailing skipped records may
+be scanned and logged again on later syncs. This preserves an earlier open pull
+until its end arrives.
+
 The Settings page says “Import” and “Current Log” because live append tracking
 is tied to the selected current log. WoW appends only to the newest active log.
 Older logs and archive logs are useful for review and force-reimport, not live

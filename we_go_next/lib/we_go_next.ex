@@ -20,7 +20,9 @@ defmodule WeGoNext do
     case CombatLogParser.scan_boundaries(log_path, 0) do
       {:ok, boundaries, _end_byte} ->
         encounters =
-          Enum.map(boundaries, fn b ->
+          boundaries
+          |> Enum.filter(&(&1.boundary_type == :encounter))
+          |> Enum.map(fn b ->
             %Encounter{
               id: b.wow_encounter_id,
               name: b.name,

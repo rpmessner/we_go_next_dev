@@ -92,6 +92,12 @@ pub fn scan_boundaries(file_path_term: beam.term, start_byte_term: beam.term) be
                         boundaries_list = e.enif_make_list_cell(env, boundary.v, boundaries_list);
                         boundary_count += 1;
                         current_start = null;
+                    } else if (is_encounter_end(line)) {
+                        // Preserve orphan-end diagnostics for the importer without
+                        // inventing a start or a projectable encounter byte range.
+                        const orphan = make_orphan_encounter_end_map(env, current_pos);
+                        boundaries_list = e.enif_make_list_cell(env, orphan.v, boundaries_list);
+                        boundary_count += 1;
                     } else if (is_challenge_mode_start(line)) {
                         // Emit CHALLENGE_MODE_START boundary
                         var cm_name: [256]u8 = undefined;
@@ -1328,6 +1334,20 @@ fn make_challenge_mode_start_map(env: *e.ErlNifEnv, name: []const u8, instance_i
 
     var result: e.ErlNifTerm = undefined;
     _ = e.enif_make_map_from_arrays(env, &keys, &vals, 7, &result);
+    return .{ .v = result };
+}
+
+fn make_orphan_encounter_end_map(env: *e.ErlNifEnv, byte_pos: u64) beam.term {
+    var keys = [_]e.ErlNifTerm{
+        e.enif_make_atom(env, "boundary_type"),
+        e.enif_make_atom(env, "end_byte"),
+    };
+    var vals = [_]e.ErlNifTerm{
+        e.enif_make_atom(env, "orphan_encounter_end"),
+        beam.make(byte_pos, .{}).v,
+    };
+    var result: e.ErlNifTerm = undefined;
+    _ = e.enif_make_map_from_arrays(env, &keys, &vals, 2, &result);
     return .{ .v = result };
 }
 
