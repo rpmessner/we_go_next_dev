@@ -36,6 +36,7 @@ defmodule WeGoNext.Silver.PersistenceTest do
     assert {:ok, %{counts: counts}} = Silver.project_and_persist(encounter, events: events)
 
     assert counts == %{
+             boss_health: 0,
              damage_taken: 2,
              damage_taken_event: 4,
              damage_done: 2,

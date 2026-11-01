@@ -18,6 +18,38 @@ defmodule WeGoNext.Integration.Pages.TonightPage do
     )
   end
 
+  def repeating(session) do
+    session
+    |> assert_has(Query.css("#tonight-repeating h3", text: "Sszorak"))
+    |> assert_has(Query.css("#tonight-repeating h3", text: "The Twin Fangs"))
+    |> execute_script(
+      "document.querySelector('#tonight-repeating').scrollIntoView({block: 'start'})"
+    )
+  end
+
+  def expand_first_repeats(session) do
+    session
+    |> click(Query.css("#tonight-repeating > div:first-of-type button"))
+    |> assert_first_expanded()
+  end
+
+  def assert_first_expanded(session) do
+    session
+    |> assert_has(Query.css("#tonight-repeating > div:first-of-type button[aria-expanded=true]"))
+    |> assert_has(Query.css("#tonight-repeating > div:first-of-type ul[id] li", minimum: 1))
+  end
+
+  def collapse_first_repeats(session),
+    do: click(session, Query.css("#tonight-repeating > div:first-of-type button"))
+
+  def health_card(session, text) do
+    session
+    |> assert_has(Query.css("article[data-phase='ready']", text: text, minimum: 1))
+    |> execute_script(
+      "Array.from(document.querySelectorAll('article[data-phase=ready]')).find(c => c.textContent.includes(#{Jason.encode!(text)})).scrollIntoView({block: 'center'})"
+    )
+  end
+
   def refute_phase(session, phase),
     do: refute_has(session, Query.css("article[data-phase='#{phase}']"))
 

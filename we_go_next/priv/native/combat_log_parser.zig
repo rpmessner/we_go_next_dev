@@ -924,9 +924,33 @@ fn parse_advanced_fields(env: *e.ErlNifEnv, rest: []const u8, pos: *usize, sourc
     const info_guid = next_csv_field(rest, pos);
     const owner_guid = next_csv_field(rest, pos);
 
-    // Skip the remaining 17 advanced fields
+    // Keep the advanced unit identity; consumers must match it to the relevant
+    // source/target, never assume this is always the target. Non-advanced or
+    // malformed records emit no health evidence (no retail catalog dependency).
+    // Keep only NPC health: player/pet health would inflate every death-recap
+    // event map without serving this pull-grain projection.
+    const hp_field = next_csv_field(rest, pos);
+    const max_hp_field = next_csv_field(rest, pos);
+    const hp = std.fmt.parseInt(i64, hp_field, 10) catch -1;
+    const max_hp = std.fmt.parseInt(i64, max_hp_field, 10) catch 0;
+    if ((std.mem.startsWith(u8, info_guid, "Creature-") or
+        std.mem.startsWith(u8, info_guid, "Vehicle-")) and
+        hp >= 0 and max_hp > 0 and hp <= max_hp)
+    {
+        keys[field_count.*] = e.enif_make_atom(env, "advanced_guid");
+        vals[field_count.*] = make_binary_term(env, info_guid).v;
+        field_count.* += 1;
+        keys[field_count.*] = e.enif_make_atom(env, "advanced_hp");
+        vals[field_count.*] = beam.make(hp, .{}).v;
+        field_count.* += 1;
+        keys[field_count.*] = e.enif_make_atom(env, "advanced_max_hp");
+        vals[field_count.*] = beam.make(max_hp, .{}).v;
+        field_count.* += 1;
+    }
+
+    // Skip the remaining 15 advanced fields.
     var skip: u32 = 0;
-    while (skip < 17 and pos.* < rest.len) : (skip += 1) {
+    while (skip < 15 and pos.* < rest.len) : (skip += 1) {
         _ = next_csv_field(rest, pos);
     }
 

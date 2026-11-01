@@ -9,6 +9,7 @@ defmodule WeGoNext.Silver do
   alias WeGoNext.Repo
 
   alias WeGoNext.Silver.{
+    BossHealth,
     DamageDone,
     DamageTaken,
     DamageTakenEvent,
@@ -75,11 +76,23 @@ defmodule WeGoNext.Silver do
         )
       )
 
+      Repo.delete_all(from(b in BossHealth, where: b.encounter_dim_id == ^encounter_dim_id))
+
       Repo.update_all(from(d in DimEncounter, where: d.id == ^encounter_dim_id),
-        set: [silver_death_derivation_version: DeathDerivation.current_version()]
+        set: [
+          silver_death_derivation_version: DeathDerivation.current_version(),
+          silver_boss_health_derivation_version: BossHealth.current_version()
+        ]
       )
 
       %{
+        boss_health:
+          insert_rows(BossHealth, projection.boss_health, now, [:encounter_dim_id, :unit_guid], [
+            :unit_name,
+            :max_hp,
+            :last_hp,
+            :last_observed_ms
+          ]),
         damage_taken:
           insert_rows(
             DamageTaken,

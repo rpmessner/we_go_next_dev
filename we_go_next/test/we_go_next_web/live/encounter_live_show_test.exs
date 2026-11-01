@@ -65,7 +65,11 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
     refute html =~ "Empty Encounter Document"
     refute html =~ "Stale Encounter Document"
 
-    for key <- Map.keys(WeGoNext.Freshness.current_versions()), value <- [nil, -1, 0] do
+    # Encounter documents do not consume the Tonight-only boss-health grain.
+    for key <-
+          Map.keys(WeGoNext.Freshness.current_versions()) --
+            [:silver_boss_health_derivation_version],
+        value <- [nil, -1, 0] do
       source = "stamp-#{key}-#{inspect(value)}"
       write_fixture_document!(source, %{key => value})
       {:ok, _, html} = live(conn, "/encounters/#{source}")

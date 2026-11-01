@@ -36,14 +36,63 @@ defmodule WeGoNextWeb.Features.TonightTest do
     session = session |> Page.assert_phase(:in_progress) |> Page.screenshot("in-progress")
     File.write!(path, rest, [:append])
     assert {:ok, result} = Importer.sync_log(file)
-    assert result.new_encounters == 8
+    assert result.new_encounters == 18
 
     session =
       session
-      |> Page.assert_cards(8)
+      |> Page.assert_cards(16)
       |> Page.assert_phase(:ready)
       |> Page.assert_text("Eternal Venom")
-      |> Page.screenshot("checked-replay")
+      |> Page.repeating()
+      |> Page.screenshot("per-boss-desktop")
+      |> Page.mobile()
+      |> Page.repeating()
+      |> Page.screenshot("per-boss-mobile")
+      |> Page.desktop()
+      |> Page.expand_first_repeats()
+
+    facts_before_refresh = Repo.all(FactWipeCause)
+    Repo.update_all(FactWipeCause, set: [player_name: "Refresh marker"])
+    broadcast({:encounters_loaded, 0})
+
+    session =
+      session
+      |> Page.assert_text("Refresh marker")
+      |> Page.assert_first_expanded()
+      |> Page.repeating()
+      |> Page.screenshot("per-boss-expanded-desktop")
+      |> Page.mobile()
+      |> Page.repeating()
+      |> Page.screenshot("per-boss-expanded-mobile")
+      |> Page.collapse_first_repeats()
+
+    Enum.each(facts_before_refresh, fn row ->
+      Repo.update!(force_change(change(row), :player_name, row.player_name))
+    end)
+
+    broadcast({:encounters_loaded, 0})
+
+    session =
+      session
+      |> Page.desktop()
+      |> Page.health_card("50.2% remaining")
+      |> Page.screenshot("health-desktop")
+      |> Page.mobile()
+      |> Page.health_card("50.2% remaining")
+      |> Page.screenshot("health-mobile")
+      |> Page.desktop()
+      |> Page.health_card("7.0% remaining")
+      |> Page.screenshot("best-desktop")
+      |> Page.mobile()
+      |> Page.health_card("7.0% remaining")
+      |> Page.screenshot("best-mobile")
+      |> Page.desktop()
+      |> Page.health_card("0.0% remaining")
+      |> Page.screenshot("kill-desktop")
+      |> Page.mobile()
+      |> Page.health_card("0.0% remaining")
+      |> Page.screenshot("kill-mobile")
+      |> Page.desktop()
 
     # Long real-data fields, not a separate palette or redesigned preview.
     long_player = String.duplicate("Longplayer", 12) <> "-Forever"
@@ -96,9 +145,33 @@ defmodule WeGoNextWeb.Features.TonightTest do
 
     Repo.update_all(DimEncounter, set: [failure_derivation_version: nil])
     broadcast(:rules_changed)
-    session = session |> Page.assert_phase(:stale) |> Page.screenshot("stale")
+
+    session =
+      session
+      |> Page.assert_phase(:stale)
+      |> Page.screenshot("stale-desktop")
+      |> Page.mobile()
+      |> Page.assert_phase(:stale)
+      |> Page.screenshot("stale-mobile")
+
     assert :ok = FileWatcher.stop_watching()
     session |> Page.assert_text("Not watching this log")
+  end
+
+  feature "non-advanced health stays unavailable", %{session: session} do
+    user = Accounts.get_or_create_default_user()
+    fixture = Path.expand("../fixtures/boss_health_unavailable.txt", __DIR__)
+    assert {:ok, %{file: file}} = Importer.import_log(fixture, user.id)
+
+    session
+    |> Page.desktop()
+    |> Page.navigate(file.id)
+    |> Page.assert_phase(:ready)
+    |> Page.health_card("Boss health unavailable")
+    |> Page.screenshot("unavailable-desktop")
+    |> Page.mobile()
+    |> Page.health_card("Boss health unavailable")
+    |> Page.screenshot("unavailable-mobile")
   end
 
   defp broadcast(event) do

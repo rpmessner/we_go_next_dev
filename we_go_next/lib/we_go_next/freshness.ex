@@ -23,6 +23,7 @@ defmodule WeGoNext.Freshness do
   def current_versions do
     %{
       silver_death_derivation_version: DeathDerivation.current_version(),
+      silver_boss_health_derivation_version: WeGoNext.Silver.BossHealth.current_version(),
       failure_derivation_version: Derivation.current_version(),
       wipe_cause_derivation_version: FactWipeCause.current_version(),
       derivation_version: Derivation.current_version()
@@ -34,6 +35,7 @@ defmodule WeGoNext.Freshness do
 
     %{
       silver_deaths: stamp(stamps, versions, :silver_death_derivation_version),
+      boss_health: stamp(stamps, versions, :silver_boss_health_derivation_version),
       failures: stamp(stamps, versions, :failure_derivation_version),
       wipe_cause: stamp(stamps, versions, :wipe_cause_derivation_version),
       document: stamp(stamps, versions, :derivation_version)

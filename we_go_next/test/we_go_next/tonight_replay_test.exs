@@ -27,10 +27,10 @@ defmodule WeGoNext.TonightReplayTest do
     path = Path.expand("../fixtures/tonight_sept6.txt", __DIR__)
     user = Accounts.get_or_create_default_user()
     assert {:ok, result} = Importer.import_log(path, user.id)
-    assert result.new_encounters == 8
+    assert result.new_encounters == 18
     assert Enum.all?(result.medallion_results, &match?({:ok, _}, &1))
     page = Tonight.load(result.file)
-    wipes = Enum.filter(page.cards, &(&1.outcome == "Wipe"))
+    wipes = Enum.filter(page.cards, &(&1.outcome == "Wipe" and &1.name == "The Twin Fangs"))
     assert length(wipes) == 7
     assert Enum.all?(wipes, &(&1.phase == :ready))
     assert Enum.map(wipes, & &1.top_blow.spell_name) == List.duplicate("Eternal Venom", 7)
@@ -48,6 +48,9 @@ defmodule WeGoNext.TonightReplayTest do
                session
              )
 
+    assert Enum.map(page.repeating, & &1.encounter_name) == ["Sszorak", "The Twin Fangs"]
+    sszorak = Enum.find(page.repeating, &(&1.encounter_name == "Sszorak"))
+    assert Enum.any?(sszorak.blows, &(&1.spell_name == "Melee" and &1.pulls == 3))
     assert tool.data.recurring_across_wipes == page.repeating
     assert tool.data.model_calls == 0
   end

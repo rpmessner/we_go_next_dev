@@ -46,6 +46,7 @@ defmodule WeGoNext.Silver.Projector do
     death_window_ms = Keyword.get(opts, :death_window_ms, @default_death_window_ms)
 
     %Projection{
+      boss_health: project_boss_health(encounter_dim_id, events),
       damage_taken: project_damage_taken(encounter_dim_id, events),
       damage_taken_event: project_damage_taken_events(encounter_dim_id, indexed_events),
       damage_done: project_damage_done(encounter_dim_id, events, pet_owner_map(events)),
@@ -57,6 +58,53 @@ defmodule WeGoNext.Silver.Projector do
       player_info: project_player_info(encounter_dim_id, events, tank_guids)
     }
   end
+
+  # Events arrive in stable time/log order. Keep only one observation per unit,
+  # then select bosses relative to the largest hostile NPC seen in this pull.
+  defp project_boss_health(encounter_dim_id, events) do
+    units =
+      Enum.reduce(events, %{}, fn event, units ->
+        side = if event_type(event) == "SWING_DAMAGE", do: :source, else: :target
+        guid = event_value(event, :advanced_guid)
+        hp = event_value(event, :advanced_hp)
+        max_hp = event_value(event, :advanced_max_hp)
+
+        hostile =
+          if side == :source, do: hostile_npc_source?(event), else: hostile_npc_target?(event)
+
+        matching =
+          event_value(event, if(side == :source, do: :source_guid, else: :target_guid)) == guid
+
+        if event_type(event) in @damage_done_types and matching and hostile and
+             valid_boss_health?(hp, max_hp) do
+          previous = Map.get(units, guid, %{max_hp: 0})
+
+          row = %{
+            encounter_dim_id: encounter_dim_id,
+            unit_guid: guid,
+            unit_name:
+              event_value(event, if(side == :source, do: :source_name, else: :target_name)),
+            max_hp: max(max_hp, previous.max_hp),
+            last_hp: hp,
+            last_observed_ms: time_ms(event)
+          }
+
+          Map.put(units, guid, row)
+        else
+          units
+        end
+      end)
+
+    largest = units |> Map.values() |> Enum.map(& &1.max_hp) |> Enum.max(fn -> 0 end)
+
+    units
+    |> Map.values()
+    |> Enum.filter(&(&1.max_hp * 2 >= largest))
+    |> Enum.sort_by(& &1.unit_guid)
+  end
+
+  defp valid_boss_health?(hp, max_hp),
+    do: is_integer(hp) and is_integer(max_hp) and max_hp > 0 and hp >= 0 and hp <= max_hp
 
   defp project_damage_taken_events(encounter_dim_id, indexed_events) do
     indexed_events

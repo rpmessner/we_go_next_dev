@@ -45,6 +45,33 @@ defmodule WeGoNext.TonightTest do
     assert Tonight.load(file).repeating == []
   end
 
+  test "night best includes earlier and later wipes only at the same difficulty" do
+    user = Accounts.get_or_create_default_user()
+    file = Repo.insert!(%CombatLogFile{file_path: "/_forever_/Logs/health.txt", user_id: user.id})
+
+    for {hp, index, difficulty} <- [{50, 0, 15}, {10, 1000, 15}, {30, 2000, 15}, {5, 3000, 16}] do
+      dim = pull(file, index, 100_000)
+      Repo.update!(Ecto.Changeset.change(dim, difficulty_id: difficulty))
+
+      Repo.insert!(%WeGoNext.Silver.BossHealth{
+        encounter_dim_id: dim.id,
+        unit_guid: "Creature-boss",
+        max_hp: 100,
+        last_hp: hp,
+        last_observed_ms: 99_000
+      })
+    end
+
+    pull(file, 4000, 100_000)
+    [first, best, later, mythic, unknown] = Tonight.load(file).cards
+    assert {first.boss_remaining, first.night_best, first.best_pull} == {50.0, 10.0, false}
+    assert {best.boss_remaining, best.night_best, best.best_pull} == {10.0, 10.0, true}
+    assert later.night_best == 10.0
+    assert mythic.night_best == 5.0
+    assert unknown.boss_remaining == nil
+    refute unknown.best_pull
+  end
+
   test "a fast kill is not a short reset" do
     user = Accounts.get_or_create_default_user()
 
@@ -93,6 +120,7 @@ defmodule WeGoNext.TonightTest do
         Freshness.current_versions(),
         [
           :silver_death_derivation_version,
+          :silver_boss_health_derivation_version,
           :failure_derivation_version,
           :wipe_cause_derivation_version
         ]
