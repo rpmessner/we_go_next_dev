@@ -1,7 +1,9 @@
 defmodule WeGoNext.Analysis.Anthropic do
   @moduledoc "Anthropic Messages over Req. No SDK, implicit retry, or paid call outside an explicit question."
+  @behaviour WeGoNext.Analysis.Provider
   alias WeGoNext.Analysis.{AnthropicStream, Registry}
 
+  @impl true
   def request(system, messages, model, notify, opts \\ []) do
     case System.get_env("ANTHROPIC_API_KEY") do
       key when is_binary(key) and key != "" ->

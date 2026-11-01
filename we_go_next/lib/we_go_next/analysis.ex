@@ -19,7 +19,9 @@ defmodule WeGoNext.Analysis do
   @doc "Starts a supervised headless question. Scope uses log/boss and optional pull ids; model is an operator choice."
   def ask(scope, text, opts \\ [])
       when is_map(scope) and is_binary(text) and byte_size(text) > 0 do
-    with {:ok, session} <- question_session(scope, opts) do
+    with {:ok, session} <- question_session(scope, opts),
+         {:ok, _adapter} <-
+           WeGoNext.Analysis.Provider.adapter(Keyword.get(opts, :model, session.model)) do
       model = Keyword.get(opts, :model, session.model)
 
       if model != session.model do
@@ -46,6 +48,9 @@ defmodule WeGoNext.Analysis do
     end
   end
 
+  @doc "Configured operator-selectable model ids. Existing sessions retain their chosen model."
+  def models, do: WeGoNext.Analysis.Provider.models()
+
   def get_question(id), do: Repo.get(WeGoNext.Analysis.Question, id)
 
   def question_event(id, event, opts \\ []),
@@ -58,9 +63,12 @@ defmodule WeGoNext.Analysis do
       nil ->
         args = scope |> Map.take(["log", "boss"]) |> Map.new(fn {k, v} -> {k, to_string(v)} end)
 
-        with {:ok, session} <- start_session(args) do
+        model = Keyword.get(opts, :model, WeGoNext.Analysis.Provider.default_model())
+
+        with {:ok, _adapter} <- WeGoNext.Analysis.Provider.adapter(model),
+             {:ok, session} <- start_session(args) do
           session
-          |> Ecto.Changeset.change(model: Keyword.get(opts, :model, session.model))
+          |> Ecto.Changeset.change(model: model)
           |> Repo.update()
         end
 
