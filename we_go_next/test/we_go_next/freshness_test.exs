@@ -6,6 +6,7 @@ defmodule WeGoNext.FreshnessTest do
     assert Freshness.classify(Freshness.current_versions()) == %{
              document: :current,
              silver_deaths: :current,
+             boss_health: :current,
              failures: :current,
              wipe_cause: :current
            }
@@ -29,6 +30,7 @@ defmodule WeGoNext.FreshnessTest do
 
       for {component, key} <- [
             silver_deaths: :silver_death_derivation_version,
+            boss_health: :silver_boss_health_derivation_version,
             failures: :failure_derivation_version,
             wipe_cause: :wipe_cause_derivation_version
           ] do

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract Twin Fangs death/recap evidence without modifying the source log.
 
-Usage: python3 scripts/extract_tonight_fixture.py SOURCE_LOG OUTPUT
+Usage: python3 scripts/extract_tonight_fixture.py SOURCE_LOG OUTPUT [--all-bosses]
 This is a death-analysis slice, not a complete damage/healing fixture.
 """
 import collections
@@ -9,7 +9,7 @@ import csv
 import sys
 
 
-def extract(source, destination):
+def extract(source, destination, scope=None):
     active = False
     kept = {}
     buffers = collections.defaultdict(collections.deque)
@@ -18,7 +18,7 @@ def extract(source, destination):
     with open(source) as handle:
         for number, line in enumerate(handle):
             if "  ENCOUNTER_START," in line:
-                active = '"The Twin Fangs"' in line
+                active = scope == "--all-bosses" or '"The Twin Fangs"' in line
                 buffers.clear()
                 if active:
                     kept[number] = line

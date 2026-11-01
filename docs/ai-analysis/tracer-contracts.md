@@ -109,7 +109,11 @@ night continuations against the unchanged executor boundary.
 
 ## Wipe-cause Promotion
 
-`wipe_cause(pulls)` reads only `gold.fact_wipe_cause` and freshness metadata.
+`wipe_cause(pulls)` reads `gold.fact_wipe_cause`, silver deaths, encounter dimensions and freshness metadata.
+`recurring_across_wipes` is a list of `{encounter_id, encounter_name, blows}` groups.
+Each blow has `spell_id`, `spell_name`, and `pulls` (distinct current wipes of that boss).
+Only blows on at least two wipes qualify; two bosses with one wipe each never qualify.
+This summary includes all player deaths, not just deciding deaths, and matches Tonight.
 Its envelope data has `deciding_deaths`, `most_common_deciding_killing_blow`,
 `model_calls: 0` and `model_cost_usd: 0`. The most common blow counts deaths
 across all requested pulls, breaks ties by spell id, and is null unless some

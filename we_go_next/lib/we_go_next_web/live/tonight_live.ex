@@ -179,23 +179,30 @@ defmodule WeGoNextWeb.TonightLive do
 
       <section id="tonight-repeating" class="rounded-lg border border-zinc-700 bg-zinc-800 p-4">
         <h2 class="text-sm font-semibold text-zinc-100">Repeating tonight</h2>
-        <p class="mt-1 text-xs text-zinc-400">Killing blows recurring across wipes · all player deaths. Not proof of the first mistake.</p>
+        <p class="mt-1 text-xs text-zinc-400">Killing blows recurring across wipes of the same boss · all player deaths. Not proof of the first mistake.</p>
         <p :if={@repeating == []} class="mt-4 text-sm text-zinc-400">No repeating killing blows in current checks yet.</p>
-        <ul :if={@repeating != []} class="mt-4 divide-y divide-zinc-700">
-          <li :for={blow <- Enum.take(@repeating, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
+        <div :for={boss <- @repeating} class="mt-4">
+        <h3 class="break-words text-sm font-medium text-zinc-200">{boss.encounter_name}</h3>
+        <ul class="mt-2 divide-y divide-zinc-700">
+          <li :for={blow <- Enum.take(boss.blows, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
             <span class="min-w-0 break-words line-clamp-2" title={spell_name(blow)}>{spell_name(blow)}</span>
             <span class="shrink-0 text-zinc-400">{blow.pulls} wipes</span>
           </li>
         </ul>
-        <details :if={length(@repeating) > 3} class="mt-3 text-sm text-zinc-400">
-          <summary class="cursor-pointer hover:text-zinc-200">{length(@repeating) - 3} more recurring killing blows</summary>
-          <ul class="mt-2 divide-y divide-zinc-700">
-            <li :for={blow <- Enum.drop(@repeating, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
+        <div :if={length(boss.blows) > 3} class="mt-3 text-sm text-zinc-400">
+          <button type="button" id={"repeats-toggle-#{boss.encounter_id}"} aria-expanded="false" aria-controls={"repeats-extra-#{boss.encounter_id}"}
+            phx-click={JS.toggle(to: "#repeats-extra-#{boss.encounter_id}") |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "#repeats-toggle-#{boss.encounter_id}")}
+            class="text-left hover:text-zinc-200">
+            {length(boss.blows) - 3} more recurring killing blows
+          </button>
+          <ul id={"repeats-extra-#{boss.encounter_id}"} class="hidden mt-2 divide-y divide-zinc-700">
+            <li :for={blow <- Enum.drop(boss.blows, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
               <span class="min-w-0 break-words">{spell_name(blow)}</span>
               <span class="shrink-0">{blow.pulls} wipes</span>
             </li>
           </ul>
-        </details>
+        </div>
+        </div>
       </section>
 
       <section aria-labelledby="pulls-heading" class="space-y-3">
@@ -224,11 +231,15 @@ defmodule WeGoNextWeb.TonightLive do
               <p :if={card.top_blow} class="mt-1 text-xs text-zinc-500">{card.top_blow.count} {if card.top_blow.count == 1, do: "death", else: "deaths"}</p>
             </div>
             <div class="min-w-0">
-              <p class="text-xs text-zinc-400">Boss health · night best</p>
-              <p class="mt-1 text-sm text-zinc-500">Boss health unavailable</p>
+              <p class="text-xs text-zinc-400">Boss health{if card.outcome == "Wipe", do: " · last observed"}</p>
+              <p :if={is_nil(card.boss_remaining)} class="mt-1 text-sm text-zinc-500">Boss health unavailable</p>
+              <p :if={is_number(card.boss_remaining)} class="mt-1 text-sm text-zinc-100">{percent(card.boss_remaining)} remaining</p>
+              <p :if={is_number(card.night_best)} class="mt-1 text-xs text-zinc-400">
+                Night best wipe · {percent(card.night_best)}<span :if={card.best_pull} class="text-wow-gold"> · Best wipe</span>
+              </p>
             </div>
           </div>
-          <p :if={card.phase == :stale} class="mt-4 text-sm text-amber-200">Checks are stale. Rebuild this log to use the current rules and derivations.</p>
+          <p :if={card.phase == :stale} class="mt-4 text-sm text-amber-200">Checks are stale. Reimport this log to refresh silver observations, then rebuild its checks.</p>
           <p :if={card.phase in [:failed, :ready_partial]} role="alert" class="mt-4 whitespace-pre-wrap break-words text-sm text-red-300">Checks failed: {card.error || "Medallion data is incomplete. Retry the import from Logs."}</p>
           <p :if={card.phase in [:in_progress, :importing, :projecting, :building_gold, :checking]} class="mt-4 text-sm text-zinc-400">{progress_label(card.phase)}</p>
           <.link :if={card.source_key} navigate={~p"/encounters/#{card.source_key}"} class="mt-4 inline-block text-xs text-wow-gold hover:underline">Review pull →</.link>
@@ -237,6 +248,8 @@ defmodule WeGoNextWeb.TonightLive do
     </div>
     """
   end
+
+  defp percent(value), do: :erlang.float_to_binary(value * 1.0, decimals: 1) <> "%"
 
   defp spell_name(blow), do: blow.spell_name || "Spell #{blow.spell_id}"
 

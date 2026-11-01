@@ -24,10 +24,12 @@ defmodule WeGoNext.Silver.Projection do
     :debuff_application,
     :defensive_buff_window,
     :survival_action,
-    :player_info
+    :player_info,
+    boss_health: []
   ]
 
   @type t :: %__MODULE__{
+          boss_health: [map()],
           damage_taken: [map()],
           damage_taken_event: [map()],
           damage_done: [map()],

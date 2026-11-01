@@ -14,7 +14,7 @@ defmodule WeGoNext.Analysis.Tools.WipeCause do
       "losses, not proof of the first mistake or causation. Unknown avoidability stays null. " <>
       "Includes the most common deciding killing blow across ALL requested pulls (death count, " <>
       "not pull count; ties by spell id); null when no blow kills at least twice. Missing/stale gold or silver must be rebuilt/reimported. " <>
-      "recurring_across_wipes lists all killing blows on at least two distinct current wipes (not only deciding deaths). " <>
+      "recurring_across_wipes groups by encounter_id and encounter_name, with blows on at least two distinct current wipes of that boss (not only deciding deaths). " <>
       "Follow next_cursor with identical arguments."
   end
 
@@ -82,7 +82,29 @@ defmodule WeGoNext.Analysis.Tools.WipeCause do
     WeGoNext.Silver.Death
     |> where([d], d.encounter_dim_id in ^ids)
     |> Repo.all()
-    |> recurring_deaths()
+    |> recurring_for_encounters(dimensions)
+  end
+
+  @doc "Recurring killing blows grouped by boss encounter, not the whole night."
+  def recurring_for_encounters(deaths, dimensions) do
+    deaths
+    |> Enum.group_by(fn death -> dimensions[death.encounter_dim_id].wow_encounter_id end)
+    |> Enum.flat_map(fn {id, deaths} ->
+      case recurring_deaths(deaths) do
+        [] ->
+          []
+
+        blows ->
+          [
+            %{
+              encounter_id: id,
+              encounter_name: dimensions[hd(deaths).encounter_dim_id].name,
+              blows: blows
+            }
+          ]
+      end
+    end)
+    |> Enum.sort_by(&{&1.encounter_name, &1.encounter_id})
   end
 
   @doc "All player killing blows recurring on distinct current wipes, not only deciding deaths."
