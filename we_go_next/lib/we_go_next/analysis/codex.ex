@@ -10,6 +10,7 @@ defmodule WeGoNext.Analysis.Codex do
          {:ok, _} <- ToolLease.authorize(opts[:tool_lease], %{"method" => "ping"}) do
       python = System.find_executable("python3")
       script = Application.app_dir(:we_go_next, "priv/codex_bridge.py")
+      executable = codex_executable()
 
       port =
         Port.open({:spawn_executable, python}, [
@@ -17,13 +18,19 @@ defmodule WeGoNext.Analysis.Codex do
           :exit_status,
           {:line, 1_048_576},
           args: [script],
-          env: [{~c"OPENAI_API_KEY", false}, {~c"CHATGPT_API_KEY", false}]
+          env: [
+            {~c"OPENAI_API_KEY", false},
+            {~c"CHATGPT_API_KEY", false},
+            {~c"PATH",
+             String.to_charlist(Path.dirname(executable) <> ":" <> System.get_env("PATH", ""))}
+          ]
         ])
 
       config = %{
         system: system,
         prompt: Jason.encode!(messages),
         model: model,
+        executable: executable,
         mcp_url: url,
         token_budget: budget,
         timeout_ms: Keyword.get(opts, :timeout_ms, 600_000)
@@ -57,6 +64,27 @@ defmodule WeGoNext.Analysis.Codex do
     end
   rescue
     _ -> {:error, "Codex transport unavailable"}
+  end
+
+  # Codex launches with HOME masked or replaced, so a version-manager shim
+  # (asdf reads ~/.tool-versions) cannot pick a version. Resolve the real
+  # binary with the operator's HOME, and put its directory, which holds the
+  # matching node, first on PATH.
+  defp codex_executable do
+    Application.get_env(:we_go_next, :codex_executable) ||
+      case System.find_executable("codex") do
+        nil -> "codex"
+        path -> if String.contains?(path, "/shims/"), do: shim_target(path), else: path
+      end
+  end
+
+  defp shim_target(shim) do
+    case System.cmd("asdf", ["which", "codex"], stderr_to_stdout: true) do
+      {out, 0} -> if File.exists?(String.trim(out)), do: String.trim(out), else: shim
+      _ -> shim
+    end
+  rescue
+    _ -> shim
   end
 
   defp receive_events(port, buffer, state, notify, opts) do
