@@ -3,9 +3,9 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
   use WeGoNext.StateTable
 
   @states ~w(no_log empty running answered stopped)a
-  @events ~w(snapshot delta)a
-  @guards ~w(always no_log empty running answered selected)a
-  @effects ~w(restore append)a
+  @events ~w(snapshot delta tab inspect close_inspector)a
+  @guards ~w(always no_log empty running answered selected has_question valid_tab)a
+  @effects ~w(restore append set_tab inspect close_inspector)a
   @rows Enum.flat_map(@states, fn state ->
           [
             {state, :snapshot, :no_log, :no_log, [:restore]},
@@ -14,16 +14,26 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
             {state, :snapshot, :answered, :answered, [:restore]},
             {state, :snapshot, :always, :stopped, [:restore]},
             {state, :delta, :selected, state, [:append]},
-            {state, :delta, :always, state, []}
+            {state, :delta, :always, state, []},
+            {state, :tab, :valid_tab, state, [:set_tab]},
+            {state, :tab, :always, state, []},
+            {state, :inspect, :has_question, state, [:inspect]},
+            {state, :inspect, :always, state, []},
+            {state, :close_inspector, :always, state, [:close_inspector]}
           ]
         end)
 
-  def initial, do: %{log: nil, question: nil, text: "", input: nil}
+  def initial, do: %{log: nil, question: nil, text: "", input: nil, tab: "answer", inspector: nil}
 
   def step(state, event, ctx),
     do: WeGoNext.StateTable.step(@rows, state, event, ctx, &guard/2, &reduce/2)
 
   defp guard(:always, _), do: true
+  defp guard(:has_question, ctx), do: ctx.log != nil and ctx.question != nil
+
+  defp guard(:valid_tab, ctx),
+    do: guard(:has_question, ctx) and ctx.input in ~w(answer evidence checked verdict)
+
   defp guard(:no_log, ctx), do: is_nil(ctx.input.log)
   defp guard(:empty, ctx), do: is_nil(ctx.input.question)
 
@@ -42,14 +52,31 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
   defp reduce(:restore, ctx) do
     %{log: log, question: question} = ctx.input
     same = ctx.question && question && ctx.question.id == question.id
-    text = if same, do: ctx.text, else: ""
-    text = if question && question.answer, do: question.answer, else: text
-    text = if is_nil(log) or is_nil(question), do: "", else: text
-    %{ctx | log: log, question: question, text: text, input: nil}
+    text = restored_text(log, question, same, ctx.text)
+
+    %{
+      ctx
+      | log: log,
+        question: question,
+        text: text,
+        input: nil,
+        tab: if(same, do: ctx.tab, else: "answer"),
+        inspector: if(same && log, do: ctx.inspector)
+    }
   end
+
+  defp reduce(:set_tab, ctx), do: %{ctx | tab: ctx.input, inspector: nil, input: nil}
+  defp reduce(:inspect, ctx), do: %{ctx | inspector: ctx.input, input: nil}
+  defp reduce(:close_inspector, ctx), do: %{ctx | inspector: nil, input: nil}
 
   defp reduce(:append, ctx) do
     {_id, text} = ctx.input
     %{ctx | text: ctx.text <> text, input: nil}
   end
+
+  defp restored_text(nil, _, _, _), do: ""
+  defp restored_text(_, nil, _, _), do: ""
+  defp restored_text(_, %{answer: answer}, _, _) when is_binary(answer), do: answer
+  defp restored_text(_, _, true, text), do: text
+  defp restored_text(_, _, _, _), do: ""
 end

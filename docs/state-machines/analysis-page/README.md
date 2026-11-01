@@ -14,11 +14,21 @@ The composer explicitly chooses the approved Opus 5.5 model before making a paid
 
 ## Checked rules
 
-TLC reached 52 states and 624 steps. All three invariants and deadlock checking passed:
+For we-cqa.4, TLC reached 328 states and 5,704 steps. All five invariants and deadlock checking passed:
 
 - No answer text without a log.
 - Text belongs to only the selected question.
 - Late deltas for another question or a stopped question cannot change the answer.
+- An evidence inspector always belongs to a selected answer with a log.
+- The active review tab is one of Answer, Evidence, What it checked, or Verdict.
+
+The review region lives as `tab` and `inspector` in the pure page context. Selection resets
+review surfaces when changing questions. The adapter reads stored Tool results only; it never
+re-runs evidence queries. Citations open the recorded rows for the named Tool (not an invented
+exact row match); individual death rows link to stable GUID/time anchors in Death Recap.
+The recap route validates the return question and log before offering Back to the answer.
+Verdicts use the existing recording Tool and now retain an explicit nullable question foreign
+key, preserving historical verdicts. Raw paging cursors stay behind the raw-call disclosure.
 
 `AnalysisPageStateTest` tests these rules over seeded random selection, snapshot and delta
 sequences. It also checks the generated matrix and diagram. LiveView tests cover database
@@ -29,7 +39,8 @@ reloaded, narrow and failed views in the app's dark theme.
 The model leaves out answer content (text presence and ownership stand in for it), SQL,
 PubSub delivery timing, question execution and paid provider behavior. Snapshot actions
 represent navigation, reload or a persisted lifecycle update. The chart hides self-transitions.
-The app-flow picker/inspector/recap states and Tonight pull-pipeline remain outside this ticket.
+The picker and Tonight pull-pipeline remain outside this ticket; external recap navigation
+is exercised through LiveView and browser tests, not simulated as question execution.
 
 ## Regenerate
 

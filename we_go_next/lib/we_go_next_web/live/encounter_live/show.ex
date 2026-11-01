@@ -81,7 +81,17 @@ defmodule WeGoNextWeb.EncounterLive.Show do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    {:noreply, transition(socket, {:params, Map.get(params, "tab")})}
+    answer =
+      with {:ok, id} <- Ecto.UUID.cast(params["answer"]),
+           %{scope: scope} = question <- WeGoNext.Analysis.get_question(id),
+           true <- to_string(scope["log"]) == params["log"] do
+        question
+      else
+        _ -> nil
+      end
+
+    {:noreply,
+     socket |> assign(:analysis_answer, answer) |> transition({:params, Map.get(params, "tab")})}
   end
 
   @impl true
@@ -785,6 +795,10 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         </section>
       </section>
 
+      <div :if={@analysis_answer} id="back-to-answer" class="sticky top-0 z-20 mb-4 rounded-lg border border-blue-800 bg-zinc-900 p-3 text-sm">
+        <.link navigate={~p"/analysis?#{%{log: @analysis_answer.scope["log"], question: @analysis_answer.id}}"} class="text-blue-400">← Back to the answer</.link>
+        <p title={@analysis_answer.text} class="mt-1 line-clamp-1 break-words text-zinc-400">{@analysis_answer.text}</p>
+      </div>
       <section :if={@active_tab == :deaths} class="rounded-lg border border-zinc-700 bg-zinc-800">
         <div class="border-b border-zinc-700 px-4 py-3">
           <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Death Recap</h2>
@@ -803,7 +817,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         </div>
 
         <div :if={@deaths != []} class="divide-y divide-zinc-700">
-          <article :for={death <- @deaths} class="p-4">
+          <article :for={death <- @deaths} id={"death-#{death.target_guid}-#{death.died_at_ms_into_fight}"} class="scroll-mt-20 p-4 target:bg-blue-950/30">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

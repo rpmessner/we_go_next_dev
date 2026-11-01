@@ -2,7 +2,8 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   @moduledoc "One answer at a time, navigated through a durable log / encounter / pull tree."
   use WeGoNextWeb, :live_view
   alias WeGoNext.{Accounts, Analysis, CombatLogFile, FileWatcher}
-  alias WeGoNext.Analysis.Page
+  alias WeGoNext.Analysis.{AnswerReview, Page}
+  import WeGoNextWeb.AnalysisLive.AnswerComponents
   alias WeGoNextWeb.AnalysisLive.PageState
 
   @impl true
@@ -22,7 +23,9 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
        page: PageState.initial(),
        question_text: "",
        model: "",
-       form_error: nil
+       form_error: nil,
+       review: AnswerReview.load(nil),
+       verdict_message: nil
      )}
   end
 
@@ -83,6 +86,57 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
     end
   end
 
+  def handle_event("answer_tab", %{"tab" => tab}, socket),
+    do: {:noreply, page_event(socket, :tab, tab)}
+
+  def handle_event("inspect_evidence", %{"citation" => citation}, socket) do
+    rows = Enum.filter(socket.assigns.review.evidence, &String.contains?(citation, &1.tool))
+
+    entry = %{
+      tool: citation,
+      row: Enum.map(rows, & &1.row),
+      source: Enum.map(rows, & &1.source),
+      recap: nil
+    }
+
+    {:noreply, page_event(socket, :inspect, entry)}
+  end
+
+  def handle_event("inspect_evidence", %{"index" => index}, socket) do
+    case Integer.parse(index) do
+      {n, ""} when n >= 0 ->
+        row = Enum.at(socket.assigns.review.evidence, n)
+        {:noreply, page_event(socket, :inspect, row)}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("close_inspector", _, socket),
+    do: {:noreply, page_event(socket, :close_inspector, nil)}
+
+  def handle_event("record_verdict", %{"verdict" => params}, socket) do
+    case socket.assigns.page.question do
+      nil ->
+        {:noreply, socket}
+
+      question ->
+        case AnswerReview.record(question, params["value"], params["correction"] || "") do
+          {:ok, _} ->
+            question = Analysis.get_question(question.id)
+
+            {:noreply,
+             socket
+             |> project(socket.assigns.log, question)
+             |> assign(:verdict_message, "Verdict recorded")}
+
+          {:error, reason} ->
+            {:noreply, assign(socket, :verdict_message, reason)}
+        end
+    end
+  end
+
   @impl true
   def handle_info({:analysis_question, id, {:text_delta, text}}, socket) do
     {:ok, state, page, []} = delta(socket, id, text)
@@ -130,6 +184,23 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
         socket.assigns.page
         | input: %{log: log, question: question}
       })
+
+    assign(socket,
+      page_state: state,
+      page: page,
+      review: AnswerReview.load(question),
+      verdict_message:
+        if(
+          socket.assigns.page.question && question &&
+            socket.assigns.page.question.id == question.id,
+          do: socket.assigns.verdict_message
+        )
+    )
+  end
+
+  defp page_event(socket, event, input) do
+    {:ok, state, page, _} =
+      PageState.step(socket.assigns.page_state, event, %{socket.assigns.page | input: input})
 
     assign(socket, page_state: state, page: page)
   end
@@ -230,7 +301,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
             <span>{@page.question.model}</span>
           </div>
           <p :if={@page.question.error} role="alert" class="mt-4 break-words rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">{@page.question.error}</p>
-          <article id="analysis-answer" aria-label="Answer" class="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-zinc-200">{@page.text}</article>
+          <.answer_details page={@page} review={@review} page_state={@page_state} verdict_message={@verdict_message} log={@log} />
           <p :if={@page_state == :running && @page.text == ""} class="mt-4 text-sm text-zinc-400">Checking the log. The answer will appear here as it is written.</p>
         </section>
         <section :if={is_nil(@page.question)} id="analysis-empty" class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">

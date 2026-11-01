@@ -18,6 +18,40 @@ defmodule WeGoNextWeb.AnalysisPageStateTest do
     assert reachable == MapSet.new(PageState.states())
   end
 
+  test "review surfaces are scoped to the selected answer and reset when selection changes" do
+    question = %{id: "one", state: "answered", answer: "First answer"}
+
+    {:ok, state, ctx, _} =
+      PageState.step(:no_log, :snapshot, %{
+        PageState.initial()
+        | input: %{log: :log, question: question}
+      })
+
+    Enum.each(~w(answer evidence checked verdict), fn tab ->
+      {:ok, ^state, data, _} = PageState.step(state, :tab, %{ctx | input: tab})
+      assert data.tab == tab
+    end)
+
+    {:ok, ^state, ctx, _} = PageState.step(state, :inspect, %{ctx | input: %{row: "raw"}})
+    assert ctx.inspector == %{row: "raw"}
+
+    for log <- [nil, :log], selected <- [nil, %{question | id: "two"}] do
+      {:ok, _, data, _} =
+        PageState.step(state, :snapshot, %{ctx | input: %{log: log, question: selected}})
+
+      assert data.inspector == nil
+      assert data.tab == "answer"
+    end
+
+    for state <- PageState.states(), event <- [:tab, :inspect] do
+      {:ok, _, data, []} =
+        PageState.step(state, event, %{PageState.initial() | input: "evidence"})
+
+      assert data.inspector == nil
+      assert data.tab == "answer"
+    end
+  end
+
   test "random selection, reload and late deltas never mix answers or resurrect a stopped question" do
     :rand.seed(:exsss, {12, 321, 434})
 

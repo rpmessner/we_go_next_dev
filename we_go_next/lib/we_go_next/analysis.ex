@@ -150,6 +150,7 @@ defmodule WeGoNext.Analysis do
 
     Repo.insert!(%Verdict{
       session_id: session.id,
+      question_id: if(is_struct(question, WeGoNext.Analysis.Question), do: question.id),
       answer: data["answer"],
       verdict: data["verdict"],
       correction: data["correction"],

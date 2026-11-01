@@ -128,6 +128,67 @@ defmodule WeGoNextWeb.AnalysisFeatureTest do
       |> AnalysisPage.assert_answer(@answer)
 
     AnalysisPage.screenshot(browser, "06_reloaded")
+
+    dim =
+      Repo.insert!(%WeGoNext.Gold.DimEncounter{
+        source_head_sha256: String.duplicate("a", 64),
+        source_encounter_key: "review-recap",
+        wow_encounter_id: "3176",
+        name: "The Twin Fangs of the Devouring Abyss",
+        difficulty_id: 15,
+        difficulty_name: "Heroic",
+        group_size: 20,
+        start_time: ~U[2026-09-06 23:00:00.000000Z],
+        end_time: ~U[2026-09-06 23:03:00.000000Z],
+        fight_time_ms: 180_000,
+        start_byte: 0,
+        end_byte: 100,
+        success: false
+      })
+
+    %WeGoNext.Silver.Death{}
+    |> WeGoNext.Silver.Death.changeset(%{
+      encounter_dim_id: dim.id,
+      target_guid: "Player-Kahnu",
+      died_at_ms_into_fight: 10_000,
+      killing_blow_spell_id: 101,
+      killing_blow_source_guid: "Creature-Boss",
+      damage_recap: []
+    })
+    |> Repo.insert!()
+
+    {:ok, _} = WeGoNext.Documents.generate_for_encounter(dim.id)
+
+    for cursor <- [nil, "page2"] do
+      Repo.insert!(%Analysis.ToolCall{
+        session_id: question.session_id,
+        tool: "deaths",
+        args: %{"pulls" => [41], "cursor" => cursor},
+        result: %{
+          "data" => [
+            %{
+              "player_name" => "Sehrlangerspielername-WyrmrestAccord",
+              "target_guid" => "Player-Kahnu",
+              "died_at_ms_into_fight" => 10_000,
+              "pull_id" => dim.id,
+              "timestamp" => "2026-09-06T23:00:10Z",
+              "byte_offset" => 123_456,
+              "spell_name" => "Overwhelming Shadowflame Detonation"
+            }
+          ],
+          "evidence" => [%{"timestamp" => "2026-09-06T23:00:10Z", "byte_offset" => 123_456}],
+          "truncated" => cursor == nil
+        },
+        result_size: 500,
+        duration_ms: 1,
+        called_at: DateTime.utc_now()
+      })
+    end
+
+    browser
+    |> AnalysisPage.navigate(%{log: log.id, question: question.id})
+    |> AnalysisPage.review_shots()
+
     browser = browser |> AnalysisPage.mobile() |> AnalysisPage.assert_no_overflow()
     AnalysisPage.screenshot(browser, "07_narrow_tree")
     browser |> AnalysisPage.focus_answer() |> AnalysisPage.screenshot("07b_narrow_answer")
