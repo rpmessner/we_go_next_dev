@@ -133,6 +133,7 @@ defmodule WeGoNextWeb.AnalysisFeatureTest do
       Repo.insert!(%WeGoNext.Gold.DimEncounter{
         source_head_sha256: String.duplicate("a", 64),
         source_encounter_key: "review-recap",
+        source_file_path: log.file_path,
         wow_encounter_id: "3176",
         name: "The Twin Fangs of the Devouring Abyss",
         difficulty_id: 15,
@@ -235,6 +236,10 @@ defmodule WeGoNextWeb.AnalysisFeatureTest do
     |> AnalysisPage.assert_answer("Eternal Venom killed Kahnu-WyrmrestAccord")
     |> AnalysisPage.assert_no_overflow()
     |> AnalysisPage.screenshot("09_scoped_tree")
+
+    browser
+    |> AnalysisPage.navigate(%{log: log.id, scope: "pull:#{pull.id}"})
+    |> AnalysisPage.picker_shots()
 
     Req.Test.verify!()
   end

@@ -2,6 +2,7 @@ defmodule WeGoNextWeb.AnalysisLive.AnswerComponents do
   @moduledoc "Answer review surfaces over recorded Tool results."
   use WeGoNextWeb, :html
   alias WeGoNext.Analysis.AnswerReview
+  alias WeGoNextWeb.AnalysisLive.ToolAnswer
 
   attr(:page, :map, required: true)
   attr(:review, :map, required: true)
@@ -10,6 +11,8 @@ defmodule WeGoNextWeb.AnalysisLive.AnswerComponents do
   attr(:log, :map, required: true)
 
   def answer_details(assigns) do
+    assigns = assign(assigns, :tool_result, ToolAnswer.decode(assigns.page))
+
     ~H"""
     <div role="tablist" aria-label="Answer details" class="mt-5 flex flex-wrap gap-1 border-b border-zinc-700 pb-2">
       <button :for={{tab, label} <- [{"answer", "Answer"}, {"evidence", "Evidence"}, {"checked", "What it checked"}, {"verdict", "Verdict"}]}
@@ -17,7 +20,8 @@ defmodule WeGoNextWeb.AnalysisLive.AnswerComponents do
         phx-click="answer_tab" phx-value-tab={tab}
         class={["rounded-md px-3 py-2 text-sm hover:bg-zinc-700", if(@page.tab == tab, do: "bg-zinc-700 text-zinc-100", else: "text-zinc-400")]}>{label}</button>
     </div>
-    <article :if={@page.tab == "answer"} id="analysis-answer" role="tabpanel" aria-label="Answer" class="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-zinc-200"><span :for={part <- AnswerReview.parts(@page.text)}><button :if={AnswerReview.citation?(part) && AnswerReview.citation_index(part, @review.evidence) != nil} type="button" phx-click="inspect_evidence" phx-value-citation={part} class="text-left text-blue-400 underline decoration-blue-400/40 underline-offset-4">{part}</button><span :if={!AnswerReview.citation?(part) || AnswerReview.citation_index(part, @review.evidence) == nil}>{part}</span></span></article>
+    <ToolAnswer.answer :if={@page.tab == "answer" && @tool_result} result={@tool_result} />
+    <article :if={@page.tab == "answer" && is_nil(@tool_result)} id="analysis-answer" role="tabpanel" aria-label="Answer" class="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-zinc-200"><span :for={part <- AnswerReview.parts(@page.text)}><button :if={AnswerReview.citation?(part) && AnswerReview.citation_index(part, @review.evidence) != nil} type="button" phx-click="inspect_evidence" phx-value-citation={part} class="text-left text-blue-400 underline decoration-blue-400/40 underline-offset-4">{part}</button><span :if={!AnswerReview.citation?(part) || AnswerReview.citation_index(part, @review.evidence) == nil}>{part}</span></span></article>
     <section :if={@page.tab == "evidence"} id="analysis-evidence" role="tabpanel" class="mt-5 space-y-3">
       <p class="text-sm text-zinc-400">Recorded Tool rows, not a new query. Missing evidence is not proof that a claim is correct.</p>
       <p :if={@review.evidence == []} class="text-sm text-zinc-400">No evidence rows recorded for this answer.</p>

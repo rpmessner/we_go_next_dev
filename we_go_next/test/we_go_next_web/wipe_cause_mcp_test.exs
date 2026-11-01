@@ -54,8 +54,10 @@ defmodule WeGoNextWeb.WipeCauseMCPTest do
     dim: dim,
     session: session
   } do
-    assert [%{id: "wipe_cause", title: "Why did this pull wipe?", tool: "wipe_cause"}] =
-             BuiltInQuestions.all()
+    assert %{id: "wipe_cause", title: "Why did this pull wipe?", tool: "wipe_cause"} =
+             BuiltInQuestions.fetch("wipe_cause")
+
+    assert length(BuiltInQuestions.all()) == 8
 
     assert {:ok, result} =
              BuiltInQuestions.answer("wipe_cause", %{

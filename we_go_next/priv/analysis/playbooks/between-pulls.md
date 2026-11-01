@@ -18,3 +18,10 @@ status: active
    do not infer intent, assignments or proximity from damage counts.
 6. Cite every factual claim. Label causal hypotheses and unsupported claims as
    inference, and say which evidence would resolve them.
+7. Built-ins: preventable deaths use deaths and log_events; no observed use does not
+   prove availability. Low performers and padding use damage_done's boss/priority/other
+   splits and authored target_catalog, plus deaths and failures. Compare within role and
+   same-spec peers; explain early deaths and missing assignments. Other damage is not proof
+   of padding; no population percentiles or healer ranking from damage. Costly mechanics
+   use failures, deaths and damage_taken; no invented weights or causal certainty.
+   Finish all pages within saved scope; disclose missing/stale coverage.

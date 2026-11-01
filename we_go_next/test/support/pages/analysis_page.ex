@@ -98,6 +98,53 @@ defmodule WeGoNext.Integration.Pages.AnalysisPage do
     session |> desktop() |> tab("verdict") |> record_wrong() |> screenshot("review_verdict_saved")
   end
 
+  def open_picker(session), do: click(session, css("#open-question-picker"))
+  def choose_builtin(session, id), do: click(session, css("#builtin-#{id}"))
+  def cancel_picker(session), do: click(session, css("#cancel-question-picker"))
+
+  def focus_picker(session),
+    do:
+      execute_script(
+        session,
+        "document.getElementById('question-picker').scrollIntoView({block: 'start'});"
+      )
+
+  def focus_composer(session),
+    do:
+      execute_script(
+        session,
+        "document.getElementById('ask-question').scrollIntoView({block: 'start'});"
+      )
+
+  def picker_shots(session) do
+    for {size, resize} <- [{"desktop", &desktop/1}, {"390", &mobile/1}] do
+      resize.(session)
+      |> open_picker()
+      |> focus_picker()
+      |> assert_no_overflow()
+      |> screenshot("picker_#{size}_open")
+      |> choose_builtin("low_performers")
+      |> focus_composer()
+      |> assert_no_overflow()
+      |> screenshot("picker_#{size}_guided")
+      |> open_picker()
+      |> choose_builtin("wipe_cause")
+      |> focus_composer()
+      |> assert_no_overflow()
+      |> screenshot("picker_#{size}_instant")
+    end
+
+    session
+    |> click(button("Run", exact: true))
+    |> assert_has(css("#analysis-answer", text: "Deterministic Tool result"))
+    |> focus_answer()
+    |> screenshot("picker_390_answer")
+    |> desktop()
+    |> focus_answer()
+    |> assert_no_overflow()
+    |> screenshot("picker_desktop_answer")
+  end
+
   def screenshot(session, name), do: take_screenshot(session, name: "analysis_#{name}")
   def desktop(session), do: resize_window(session, 1440, 1100)
   def mobile(session), do: resize_window(session, 390, 844)

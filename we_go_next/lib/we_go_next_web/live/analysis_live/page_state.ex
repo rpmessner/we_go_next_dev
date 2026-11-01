@@ -3,9 +3,9 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
   use WeGoNext.StateTable
 
   @states ~w(no_log empty running answered stopped)a
-  @events ~w(snapshot delta tab inspect close_inspector)a
-  @guards ~w(always no_log empty running answered selected has_question valid_tab)a
-  @effects ~w(restore append set_tab inspect close_inspector)a
+  @events ~w(snapshot delta tab inspect close_inspector open_picker cancel_picker choose_question)a
+  @guards ~w(always no_log empty running answered selected has_question valid_tab has_log valid_choice)a
+  @effects ~w(restore append set_tab inspect close_inspector open_picker cancel_picker choose_question)a
   @rows Enum.flat_map(@states, fn state ->
           [
             {state, :snapshot, :no_log, :no_log, [:restore]},
@@ -19,16 +19,38 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
             {state, :tab, :always, state, []},
             {state, :inspect, :has_question, state, [:inspect]},
             {state, :inspect, :always, state, []},
-            {state, :close_inspector, :always, state, [:close_inspector]}
+            {state, :close_inspector, :always, state, [:close_inspector]},
+            {state, :open_picker, :has_log, state, [:open_picker]},
+            {state, :open_picker, :always, state, []},
+            {state, :cancel_picker, :always, state, [:cancel_picker]},
+            {state, :choose_question, :valid_choice, state, [:choose_question]},
+            {state, :choose_question, :always, state, []}
           ]
         end)
 
-  def initial, do: %{log: nil, question: nil, text: "", input: nil, tab: "answer", inspector: nil}
+  def initial,
+    do: %{
+      log: nil,
+      question: nil,
+      text: "",
+      input: nil,
+      tab: "answer",
+      inspector: nil,
+      picker: false,
+      choice: "free_text"
+    }
 
   def step(state, event, ctx),
     do: WeGoNext.StateTable.step(@rows, state, event, ctx, &guard/2, &reduce/2)
 
   defp guard(:always, _), do: true
+  defp guard(:has_log, ctx), do: ctx.log != nil
+
+  defp guard(:valid_choice, ctx),
+    do:
+      ctx.picker and
+        (ctx.input == "free_text" or WeGoNext.Analysis.BuiltInQuestions.fetch(ctx.input) != nil)
+
   defp guard(:has_question, ctx), do: ctx.log != nil and ctx.question != nil
 
   defp guard(:valid_tab, ctx),
@@ -61,9 +83,15 @@ defmodule WeGoNextWeb.AnalysisLive.PageState do
         text: text,
         input: nil,
         tab: if(same, do: ctx.tab, else: "answer"),
-        inspector: if(same && log, do: ctx.inspector)
+        inspector: if(same && log, do: ctx.inspector),
+        picker: false,
+        choice: "free_text"
     }
   end
+
+  defp reduce(:open_picker, ctx), do: %{ctx | picker: true, input: nil}
+  defp reduce(:cancel_picker, ctx), do: %{ctx | picker: false, input: nil}
+  defp reduce(:choose_question, ctx), do: %{ctx | picker: false, choice: ctx.input, input: nil}
 
   defp reduce(:set_tab, ctx), do: %{ctx | tab: ctx.input, inspector: nil, input: nil}
   defp reduce(:inspect, ctx), do: %{ctx | inspector: ctx.input, input: nil}

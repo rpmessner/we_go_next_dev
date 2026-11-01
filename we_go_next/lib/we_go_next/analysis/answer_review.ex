@@ -18,7 +18,7 @@ defmodule WeGoNext.Analysis.AnswerReview do
 
     evidence =
       for call <- calls,
-          {row, index} <- Enum.with_index(List.wrap(call.result["data"])),
+          {row, index} <- Enum.with_index(result_rows(call.result["data"])),
           do: %{
             tool: call.tool,
             row: row,
@@ -31,6 +31,9 @@ defmodule WeGoNext.Analysis.AnswerReview do
 
     %{calls: calls, groups: groups, evidence: evidence, verdicts: verdicts}
   end
+
+  defp result_rows(%{"deciding_deaths" => rows}), do: rows
+  defp result_rows(data), do: List.wrap(data)
 
   defp calls(question) do
     calls =

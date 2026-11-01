@@ -52,6 +52,36 @@ defmodule WeGoNextWeb.AnalysisPageStateTest do
     end
   end
 
+  test "picker choices are explicit and cannot open without a log" do
+    :rand.seed(:exsss, {9, 88, 714})
+    events = [:open_picker, :cancel_picker, :choose_question]
+    choices = ["free_text", "wipe_cause", "padding", "unknown"]
+
+    Enum.reduce(1..2000, {:no_log, PageState.initial()}, fn _, {state, ctx} ->
+      event = Enum.random(events ++ [:snapshot])
+
+      input =
+        if event == :snapshot,
+          do: %{log: Enum.random([nil, :log]), question: nil},
+          else: Enum.random(choices)
+
+      {:ok, next, data, _} = PageState.step(state, event, %{ctx | input: input})
+      assert not data.picker or data.log != nil
+
+      assert data.choice == "free_text" or
+               WeGoNext.Analysis.BuiltInQuestions.fetch(data.choice) != nil
+
+      if event == :cancel_picker,
+        do:
+          assert(
+            Map.take(data, [:question, :tab, :text, :choice]) ==
+              Map.take(ctx, [:question, :tab, :text, :choice])
+          )
+
+      {next, data}
+    end)
+  end
+
   test "random selection, reload and late deltas never mix answers or resurrect a stopped question" do
     :rand.seed(:exsss, {12, 321, 434})
 
