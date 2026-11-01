@@ -21,6 +21,7 @@ Thumbs.db
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/promote-analysis
+!.claude/skills/add-catalog-mechanic
 
 # Elixir (combat_log_parser has its own .gitignore)
 # But just in case:
@@ -46,6 +47,9 @@ erl_crash.dump
 !.agents/skills/promote-analysis/
 .agents/skills/promote-analysis/*
 !.agents/skills/promote-analysis/SKILL.md
+!.agents/skills/add-catalog-mechanic/
+.agents/skills/add-catalog-mechanic/*
+!.agents/skills/add-catalog-mechanic/SKILL.md
 
 # Local agent/session tooling state
 .codex/

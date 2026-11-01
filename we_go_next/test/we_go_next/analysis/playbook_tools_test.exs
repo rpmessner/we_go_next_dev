@@ -51,6 +51,27 @@ defmodule WeGoNext.Analysis.PlaybookToolsTest do
              )
   end
 
+  test "discovery guidance is discoverable for mechanics and fetched with provenance", %{
+    session: session
+  } do
+    assert {:ok, listed} = ListPlaybooks.run(%{"question_family" => "mechanics"}, session)
+    assert Enum.any?(listed.data, &(&1.id == "mechanic-discovery"))
+
+    assert {:ok, result} =
+             Analysis.call_tool("get_playbook", %{
+               "session_id" => session.id,
+               "id" => "mechanic-discovery"
+             })
+
+    body = drain(result, %{"id" => "mechanic-discovery"}, session)
+    assert body =~ "# Mechanic discovery"
+
+    assert Enum.any?(
+             Repo.get!(Session, session.id).loaded_playbooks,
+             &(&1["id"] == "mechanic-discovery")
+           )
+  end
+
   test "large Playbooks paginate without losing Markdown", %{session: session} do
     path = Path.join(Playbooks.directory(), "test-large.md")
     on_exit(fn -> File.rm!(path) end)

@@ -65,7 +65,12 @@ defmodule WeGoNextWeb.AnalysisMCPTest do
     assert text =~ "session_context"
     assert text =~ "# Between-pull method"
     assert text =~ "[Sszorak pull 4, 2:31, deaths]"
-    assert [%{"id" => "between-pulls", "git_commit" => commit}] = session.loaded_playbooks
+    assert text =~ "# Mechanic discovery"
+
+    assert [
+             %{"id" => "between-pulls", "git_commit" => commit},
+             %{"id" => "mechanic-discovery", "git_commit" => commit}
+           ] = session.loaded_playbooks
 
     assert commit ==
              WeGoNext.Analysis.Playbooks.git_commit(WeGoNext.Analysis.Playbooks.directory())
@@ -193,8 +198,10 @@ defmodule WeGoNextWeb.AnalysisMCPTest do
     try do
       assert %{"result" => _} = rpc("prompts/get", %{"name" => "analysis-session"})
 
-      assert [%{"id" => "between-pulls", "git_commit" => nil}] =
-               Repo.one!(Session).loaded_playbooks
+      assert [
+               %{"id" => "between-pulls", "git_commit" => nil},
+               %{"id" => "mechanic-discovery", "git_commit" => nil}
+             ] = Repo.one!(Session).loaded_playbooks
     after
       System.put_env("PATH", path)
     end
