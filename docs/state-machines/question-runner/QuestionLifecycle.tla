@@ -24,6 +24,11 @@ Init ==
   /\ toolInFlight = FALSE /\ toolCalls = 0 /\ recorded = 0
   /\ timer = FALSE /\ modelCalls = 0 /\ verdict = FALSE
 
+StartFailed ==
+  /\ process = "up" /\ phase = "draft"
+  /\ process' = "down" /\ phase' = "failed"
+  /\ UNCHANGED <<kind, turns, cap, raised, toolInFlight, toolCalls, recorded, timer, modelCalls, verdict>>
+
 AskBuiltin ==
   /\ process = "up"
   /\ UNCHANGED process
@@ -109,8 +114,8 @@ ApiError ==
 Retry ==
   /\ process = "up"
   /\ UNCHANGED process
-  /\ phase = "failed"
-  /\ phase' = "thinking" /\ timer' = TRUE   \* Fix 1: Retry re-arms the timer
+  /\ phase = "failed" /\ kind = "agent"
+  /\ phase' = "thinking" /\ timer' = TRUE   \* Retry re-arms agent work; built-ins cannot Retry
   /\ UNCHANGED <<kind, turns, cap, raised, toolInFlight, toolCalls, recorded, modelCalls, verdict>>
 
 Cancel ==
@@ -143,14 +148,14 @@ Stop ==
   /\ UNCHANGED <<phase, kind, turns, cap, raised, toolInFlight, toolCalls, recorded, timer, modelCalls, verdict>>
 
 Crash ==
-  /\ process = "up" /\ (phase \in Running \/ toolInFlight)
+  /\ process = "up" /\ (phase = "draft" \/ phase \in Running \/ toolInFlight)
   /\ process' = "lost"
   /\ UNCHANGED <<phase, kind, turns, cap, raised, toolInFlight, toolCalls, recorded, timer, modelCalls, verdict>>
 
 Recover ==
   /\ process = "lost"
   /\ process' = "down" /\ timer' = FALSE
-  /\ phase' = IF phase \in Running THEN "failed" ELSE phase
+  /\ phase' = IF phase = "draft" \/ phase \in Running THEN "failed" ELSE phase
   /\ toolInFlight' = FALSE /\ recorded' = toolCalls
   /\ UNCHANGED <<kind, turns, cap, raised, toolCalls, modelCalls, verdict>>
 
@@ -179,7 +184,7 @@ TokenBudgetExceeded ==
 
 Next ==
   \/ TokenBudgetExceeded \/ QuestionToolRecorded
-  \/ AskBuiltin \/ Computed \/ AskAgent \/ ToolRequested \/ OverLimit \/ ToolReturned
+  \/ StartFailed \/ AskBuiltin \/ Computed \/ AskAgent \/ ToolRequested \/ OverLimit \/ ToolReturned
   \/ AnswerStarted \/ AnswerDone \/ Timeout \/ ApiError \/ Retry \/ Cancel
   \/ ContinueWithNewCap \/ RecordVerdict \/ Stop \/ Crash \/ Recover \/ RestartOnDemand \/ Done
 
@@ -199,5 +204,7 @@ CancelStopsToolAccess == Regime = "codex" /\ phase = "cancelled" => ~LeaseOpen
 BudgetExceededStopsRun == Regime = "codex" /\ turns >= cap => phase \notin Running
 NoFabricatedCost == Regime = "codex" => CostKind = "unknown"
 
+DraftIsUnpaid == phase = "draft" => modelCalls = 0 /\ turns = 0 /\ ~timer /\ ~toolInFlight
+NoStrandedDraft == process = "down" => phase # "draft"
 StoppedIsQuiescent == process = "down" => phase \notin Running /\ ~toolInFlight
 ====

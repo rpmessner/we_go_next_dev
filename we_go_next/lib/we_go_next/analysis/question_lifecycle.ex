@@ -3,12 +3,13 @@ defmodule WeGoNext.Analysis.QuestionLifecycle do
   use WeGoNext.StateTable
 
   @states ~w(draft computing thinking calling_tool writing answered judged limit_hit failed cancelled)a
-  @events ~w(ask_builtin computed ask_agent tool_requested over_limit tool_returned answer_started answer_done timeout api_error retry cancel continue record_verdict done recover budget_exceeded external_tool_recorded request_started)a
+  @events ~w(start_failed ask_builtin computed ask_agent tool_requested over_limit tool_returned answer_started answer_done timeout api_error retry cancel continue record_verdict done recover budget_exceeded external_tool_recorded request_started)a
   @guards ~w(always builtin agent tool_budget exhausted answer_budget in_flight timer can_continue question question_agent question_timer question_continue question_answer request request_available)a
   @effects ~w(arm_timer request_model compute charge start_tool record_tool stop_timer stop_model raise_cap verdict finish_answer open_lease close_lease charge_question budget_hit record_external_tool count_request time_limit clear_error)a
   @running ~w(thinking calling_tool writing)a
 
   @transitions [
+    {:draft, :start_failed, :always, :failed, []},
     {:draft, :ask_builtin, :builtin, :computing, [:compute]},
     {:draft, :ask_agent, :agent, :thinking, [:arm_timer, :request_model]},
     {:computing, :computed, :always, :answered, [:finish_answer]},
@@ -18,7 +19,8 @@ defmodule WeGoNext.Analysis.QuestionLifecycle do
     {:writing, :answer_done, :always, :answered, [:stop_timer, :finish_answer]},
     {:thinking, :api_error, :always, :failed, [:stop_model]},
     {:writing, :api_error, :always, :failed, [:stop_model]},
-    {:failed, :retry, :always, :thinking, [:clear_error, :arm_timer, :request_model]},
+    {:failed, :retry, :agent, :thinking, [:clear_error, :arm_timer, :request_model]},
+    {:failed, :retry, :always, :failed, []},
     {:thinking, :cancel, :always, :cancelled, [:stop_model]},
     {:calling_tool, :cancel, :always, :cancelled, [:stop_model]},
     {:writing, :cancel, :always, :cancelled, [:stop_model]},
@@ -55,7 +57,7 @@ defmodule WeGoNext.Analysis.QuestionLifecycle do
   @question_rows [
                    {:draft, :ask_agent, :question_agent, :thinking,
                     [:arm_timer, :open_lease, :request_model]},
-                   {:failed, :retry, :question, :thinking,
+                   {:failed, :retry, :question_agent, :thinking,
                     [:clear_error, :arm_timer, :open_lease, :request_model]},
                    {:limit_hit, :continue, :question_continue, :thinking,
                     [:raise_cap, :arm_timer, :open_lease, :request_model]},
@@ -98,7 +100,7 @@ defmodule WeGoNext.Analysis.QuestionLifecycle do
 
             timed_out = if state in @running, do: :limit_hit, else: state
 
-            recovered_to = if state in @running, do: :failed, else: state
+            recovered_to = if state in [:draft | @running], do: :failed, else: state
             recovery_effects = if state in @running, do: [:stop_timer, :stop_model], else: []
 
             pending_recovery = [:record_tool, :stop_timer, :stop_model]
@@ -113,7 +115,9 @@ defmodule WeGoNext.Analysis.QuestionLifecycle do
               {state, :tool_returned, :always, state, []},
               {state, :timeout, :timer, timed_out, [:time_limit, :stop_timer, :stop_model]},
               {state, :timeout, :always, state, []}
-            ] ++ Enum.map(Map.fetch!(@ignored, state), &{state, &1, :always, state, []})
+            ] ++
+              if(state == :draft, do: [], else: [{state, :start_failed, :always, state, []}]) ++
+              Enum.map(Map.fetch!(@ignored, state), &{state, &1, :always, state, []})
           end)
 
   def initial(opts \\ []) do

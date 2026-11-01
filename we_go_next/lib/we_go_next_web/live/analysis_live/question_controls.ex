@@ -50,8 +50,11 @@ defmodule WeGoNextWeb.AnalysisLive.QuestionControls do
 
   defp stop_reason(%{state: "cancelled"}, _), do: "Cancelled by you."
 
+  defp stop_reason(%{state: "failed"}, %{kind: :builtin}),
+    do: "Analysis failed. Run the built-in question again from the picker."
+
   defp stop_reason(%{state: "failed"}, _),
-    do: "The model request failed. You can Retry explicitly."
+    do: "Analysis failed. You can Retry explicitly."
 
   defp stop_reason(_, %{limit_reason: "time"}), do: "Stopped at the 10-minute time limit."
   defp stop_reason(_, %{limit_reason: "requests"}), do: "Stopped at the request limit."

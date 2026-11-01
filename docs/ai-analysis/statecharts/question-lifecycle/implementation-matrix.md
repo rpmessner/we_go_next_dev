@@ -1,7 +1,7 @@
 | From | Event | Guard | To | Effects |
 |---|---|---|---|---|
 | draft | ask_agent | question_agent | thinking | arm_timer, open_lease, request_model |
-| failed | retry | question | thinking | clear_error, arm_timer, open_lease, request_model |
+| failed | retry | question_agent | thinking | clear_error, arm_timer, open_lease, request_model |
 | limit_hit | continue | question_continue | thinking | raise_cap, arm_timer, open_lease, request_model |
 | thinking | answer_started | question_answer | writing | charge_question |
 | writing | answer_done | question | answered | close_lease, stop_timer, finish_answer |
@@ -27,6 +27,7 @@
 | thinking | budget_exceeded | request | limit_hit | stop_timer, stop_model |
 | calling_tool | budget_exceeded | request | limit_hit | stop_timer, stop_model |
 | writing | budget_exceeded | request | limit_hit | stop_timer, stop_model |
+| draft | start_failed | always | failed |  |
 | draft | ask_builtin | builtin | computing | compute |
 | draft | ask_agent | agent | thinking | arm_timer, request_model |
 | computing | computed | always | answered | finish_answer |
@@ -36,7 +37,8 @@
 | writing | answer_done | always | answered | stop_timer, finish_answer |
 | thinking | api_error | always | failed | stop_model |
 | writing | api_error | always | failed | stop_model |
-| failed | retry | always | thinking | clear_error, arm_timer, request_model |
+| failed | retry | agent | thinking | clear_error, arm_timer, request_model |
+| failed | retry | always | failed |  |
 | thinking | cancel | always | cancelled | stop_model |
 | calling_tool | cancel | always | cancelled | stop_model |
 | writing | cancel | always | cancelled | stop_model |
@@ -46,8 +48,8 @@
 | draft | request_started | always | draft |  |
 | draft | budget_exceeded | always | draft |  |
 | draft | external_tool_recorded | always | draft |  |
-| draft | recover | in_flight | draft | record_tool, stop_timer, stop_model |
-| draft | recover | always | draft |  |
+| draft | recover | in_flight | failed | record_tool, stop_timer, stop_model |
+| draft | recover | always | failed |  |
 | draft | tool_returned | in_flight | draft | record_tool |
 | draft | tool_returned | always | draft |  |
 | draft | timeout | timer | draft | time_limit, stop_timer, stop_model |
@@ -74,6 +76,7 @@
 | computing | tool_returned | always | computing |  |
 | computing | timeout | timer | computing | time_limit, stop_timer, stop_model |
 | computing | timeout | always | computing |  |
+| computing | start_failed | always | computing |  |
 | computing | ask_builtin | always | computing |  |
 | computing | ask_agent | always | computing |  |
 | computing | tool_requested | always | computing |  |
@@ -95,6 +98,7 @@
 | thinking | tool_returned | always | thinking |  |
 | thinking | timeout | timer | limit_hit | time_limit, stop_timer, stop_model |
 | thinking | timeout | always | thinking |  |
+| thinking | start_failed | always | thinking |  |
 | thinking | ask_builtin | always | thinking |  |
 | thinking | computed | always | thinking |  |
 | thinking | ask_agent | always | thinking |  |
@@ -115,6 +119,7 @@
 | calling_tool | tool_returned | always | calling_tool |  |
 | calling_tool | timeout | timer | limit_hit | time_limit, stop_timer, stop_model |
 | calling_tool | timeout | always | calling_tool |  |
+| calling_tool | start_failed | always | calling_tool |  |
 | calling_tool | ask_builtin | always | calling_tool |  |
 | calling_tool | computed | always | calling_tool |  |
 | calling_tool | ask_agent | always | calling_tool |  |
@@ -136,6 +141,7 @@
 | writing | tool_returned | always | writing |  |
 | writing | timeout | timer | limit_hit | time_limit, stop_timer, stop_model |
 | writing | timeout | always | writing |  |
+| writing | start_failed | always | writing |  |
 | writing | ask_builtin | always | writing |  |
 | writing | computed | always | writing |  |
 | writing | ask_agent | always | writing |  |
@@ -155,6 +161,7 @@
 | answered | tool_returned | always | answered |  |
 | answered | timeout | timer | answered | time_limit, stop_timer, stop_model |
 | answered | timeout | always | answered |  |
+| answered | start_failed | always | answered |  |
 | answered | ask_builtin | always | answered |  |
 | answered | computed | always | answered |  |
 | answered | ask_agent | always | answered |  |
@@ -176,6 +183,7 @@
 | judged | tool_returned | always | judged |  |
 | judged | timeout | timer | judged | time_limit, stop_timer, stop_model |
 | judged | timeout | always | judged |  |
+| judged | start_failed | always | judged |  |
 | judged | ask_builtin | always | judged |  |
 | judged | computed | always | judged |  |
 | judged | ask_agent | always | judged |  |
@@ -197,6 +205,7 @@
 | limit_hit | tool_returned | always | limit_hit |  |
 | limit_hit | timeout | timer | limit_hit | time_limit, stop_timer, stop_model |
 | limit_hit | timeout | always | limit_hit |  |
+| limit_hit | start_failed | always | limit_hit |  |
 | limit_hit | ask_builtin | always | limit_hit |  |
 | limit_hit | computed | always | limit_hit |  |
 | limit_hit | ask_agent | always | limit_hit |  |
@@ -219,6 +228,7 @@
 | failed | tool_returned | always | failed |  |
 | failed | timeout | timer | failed | time_limit, stop_timer, stop_model |
 | failed | timeout | always | failed |  |
+| failed | start_failed | always | failed |  |
 | failed | ask_builtin | always | failed |  |
 | failed | computed | always | failed |  |
 | failed | ask_agent | always | failed |  |
@@ -240,6 +250,7 @@
 | cancelled | tool_returned | always | cancelled |  |
 | cancelled | timeout | timer | cancelled | time_limit, stop_timer, stop_model |
 | cancelled | timeout | always | cancelled |  |
+| cancelled | start_failed | always | cancelled |  |
 | cancelled | ask_builtin | always | cancelled |  |
 | cancelled | computed | always | cancelled |  |
 | cancelled | ask_agent | always | cancelled |  |

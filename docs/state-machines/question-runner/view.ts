@@ -27,6 +27,7 @@ export const group = (v: any) =>
 export const colors = { start: "tan", running: "blue", answered: "teal", stopped: "orange" };
 
 const STEPS: Record<string, string | null> = {
+  StartFailed: "runner fails to start [Retry offered]",
   AskBuiltin: "you ask [built-in]",
   Computed: "Tool returns",
   AskAgent: "you ask [needs AI]",

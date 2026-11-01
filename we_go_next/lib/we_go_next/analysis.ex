@@ -31,15 +31,19 @@ defmodule WeGoNext.Analysis do
       if model != session.model do
         {:error, "Model must match this Analysis session's operator choice"}
       else
-        with {:ok, question} <- persist_question(session, scope, text, model, parent) do
+        with {:ok, question} <- persist_question(session, scope, text, model, parent, opts) do
           if Keyword.get(opts, :subscribe, false), do: subscribe_question(question.id)
 
           case DynamicSupervisor.start_child(
                  WeGoNext.Analysis.QuestionSupervisor,
                  {WeGoNext.Analysis.QuestionRunner, {question, session, opts}}
                ) do
-            {:ok, pid} -> {:ok, question, pid}
-            {:error, _} -> {:error, "Could not start question process"}
+            {:ok, pid} ->
+              {:ok, question, pid}
+
+            {:error, _} ->
+              WeGoNext.Analysis.QuestionRunner.fail_start(question, opts)
+              {:error, "Could not start question process"}
           end
         end
       end
@@ -77,7 +81,7 @@ defmodule WeGoNext.Analysis do
     end
   end
 
-  defp persist_question(session, scope, text, model, parent) do
+  defp persist_question(session, scope, text, model, parent, opts) do
     Repo.transaction(fn ->
       question =
         Repo.insert!(%WeGoNext.Analysis.Question{
@@ -85,6 +89,7 @@ defmodule WeGoNext.Analysis do
           scope: Map.put(scope, "log", session.combat_log_file_id),
           text: text,
           model: model,
+          lifecycle: WeGoNext.Analysis.QuestionLifecycle.initial(opts),
           parent_question_id: parent && parent.id
         })
 
