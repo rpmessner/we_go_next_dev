@@ -39,6 +39,7 @@ defmodule WeGoNext.Analyzers.DeathAnalyzer do
       :ability_name,
       :ability_id,
       :source_name,
+      :source_guid,
       :amount,
       :overkill,
       :school
@@ -79,7 +80,7 @@ defmodule WeGoNext.Analyzers.DeathAnalyzer do
         player_guid: player_guid,
         timestamp: event.timestamp,
         time_into_fight: event.time_into_fight,
-        killing_blow: find_killing_blow(recap),
+        killing_blow: find_killing_blow(recap, player_guid),
         recap: Enum.take(recap, @recap_window_size)
       }
 
@@ -107,6 +108,7 @@ defmodule WeGoNext.Analyzers.DeathAnalyzer do
         ability_name: event.spell_name || "Melee",
         ability_id: event.spell_id,
         source_name: event.source_name,
+        source_guid: event.source_guid,
         amount: event.amount || 0,
         overkill: normalize_overkill(event.overkill),
         school: event.spell_school || 1
@@ -140,13 +142,8 @@ defmodule WeGoNext.Analyzers.DeathAnalyzer do
 
   defp player_guid?(_), do: false
 
-  # Find the killing blow (most recent damage event with overkill > 0, or just most recent)
-  defp find_killing_blow([]), do: nil
-
-  defp find_killing_blow(recap) do
-    # The killing blow is typically the most recent damage event
-    # If it has overkill > 0, that confirms it
-    case List.first(recap) do
+  defp find_killing_blow(recap, player_guid) do
+    case WeGoNext.KillingBlow.select(recap, player_guid) do
       %DamageEvent{} = event ->
         %{
           ability: event.ability_name,

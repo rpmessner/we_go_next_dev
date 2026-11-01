@@ -12,7 +12,9 @@ defmodule WeGoNext.LegacyAnalyzerBoundaryTest do
 
   @allowed_reference_files MapSet.new([
                              "lib/we_go_next.ex",
-                             "test/we_go_next/silver/round_trip_test.exs"
+                             "test/we_go_next/silver/round_trip_test.exs",
+                             # Explicit legacy/silver killing-blow parity regression.
+                             "test/we_go_next/killing_blow_test.exs"
                            ])
 
   test "legacy analyzer references stay behind documented compatibility boundaries" do

@@ -10,7 +10,7 @@ defmodule WeGoNext.Gold.FactWipeCause do
 
   @primary_key false
   @schema_prefix "gold"
-  @derivation_version 1
+  @derivation_version 2
 
   schema "fact_wipe_cause" do
     field(:encounter_dim_id, :integer, primary_key: true)
@@ -89,7 +89,7 @@ defmodule WeGoNext.Gold.FactWipeCause do
   end
 
   defp attributes(death, encounter, names) do
-    blow = List.first(death.damage_recap) || %{}
+    blow = WeGoNext.KillingBlow.select(death.damage_recap, death.target_guid) || %{}
     mechanic = mechanic(encounter.wow_encounter_id, death.killing_blow_spell_id)
 
     %{

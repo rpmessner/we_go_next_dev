@@ -80,7 +80,7 @@ defmodule WeGoNext.Silver.FeignDeathPersistenceTest do
              Enum.filter(detail.deaths, &(&1.target_guid == @madz))
 
     assert {:ok, document} = Documents.EncounterDocument.encode(dim.id)
-    assert document.silver_death_derivation_version == 2
+    assert document.silver_death_derivation_version == DeathDerivation.current_version()
     assert WeGoNext.Freshness.current?(document, :silver_deaths)
     # Silver alone does not prove that either gold output was rebuilt.
     assert Documents.stale?(document)

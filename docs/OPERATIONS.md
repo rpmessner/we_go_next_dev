@@ -123,7 +123,12 @@ Do not force reimport just because rules changed.
 `gold.dim_encounter.silver_death_derivation_version` records the silver death
 projection version, including pulls with no deaths. `NULL` means unstamped/old;
 version 2 excludes `UNIT_DIED` events whose `unconsciousOnDeath` flag is 1
-(Feign Death). Analysis `session_context` reports `stale_death_pull_ids` and a
+(Feign Death). Version 3 selects the newest positive-overkill hit not dealt
+by the dying player, then the newest non-self hit, then the newest hit
+(overkill repeats on 12.x hits while a player is still alive). Wipe-cause version 2 uses the same
+selected hit for its spell/source names. Both stamps must be current after
+reimport; gold-only rebuild cannot fix an old silver killing blow.
+Analysis `session_context` reports `stale_death_pull_ids` and a
 log-wide count. Encounter documents copy the stored silver stamp and show a
 stale banner when it is missing or outdated. Gold-only and document-only
 rebuilds cannot repair silver or advance its stamp.

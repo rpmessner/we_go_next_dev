@@ -149,6 +149,41 @@ defmodule WeGoNext.Gold.FactWipeCauseTest do
     assert FactWipeCause.rows([dim.id]) == []
   end
 
+  test "real trailing self-tick stays in recap but never supplies killing-blow names" do
+    dim = encounter() |> Ecto.Changeset.change(difficulty_id: 15) |> Repo.update!()
+    path = Path.expand("../../fixtures/killing_blow_real_slice.txt", __DIR__)
+
+    assert {:ok, events} =
+             WeGoNext.CombatLogParser.parse_events(
+               path,
+               0,
+               File.stat!(path).size,
+               "6/6/2026 12:33:01.785-4"
+             )
+
+    [death] = WeGoNext.Silver.Projector.project(dim.id, events).death
+    Repo.insert!(struct!(Death, death))
+
+    assert {:ok, %{inserted: 1}} = FactWipeCause.rebuild_for_encounter(dim.id)
+    [fact] = FactWipeCause.rows([dim.id])
+    assert fact.killing_blow_spell_id == 1_246_653
+    assert fact.killing_blow_spell_name == "Caustic Phlegm"
+    assert fact.killing_blow_source_name == "Chimaerus"
+    assert fact.killing_blow_source_guid == "Creature-0-3887-2939-130531-245569-0000244B5D"
+
+    assert {:ok, %{deaths: [detail]}} = WeGoNext.Gold.EncounterDetail.get(dim.id)
+    assert detail.killing_blow["spell_name"] == "Caustic Phlegm"
+    assert hd(detail.damage_recap)["spell_name"] == "Fel Armor"
+
+    [recurring] =
+      WeGoNext.Analysis.Tools.WipeCause.recurring_deaths([
+        death,
+        %{death | encounter_dim_id: dim.id + 1}
+      ])
+
+    assert recurring.spell_name == "Caustic Phlegm"
+  end
+
   defp encounter do
     Repo.insert!(%DimEncounter{
       name: "Sszorak",

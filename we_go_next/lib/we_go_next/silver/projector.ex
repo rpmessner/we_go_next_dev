@@ -319,7 +319,7 @@ defmodule WeGoNext.Silver.Projector do
       |> Enum.reverse()
       |> Enum.map(&Map.delete(&1, "kind"))
 
-    killing_blow = List.first(recap)
+    killing_blow = WeGoNext.KillingBlow.select(recap, target_guid)
 
     %{
       encounter_dim_id: encounter_dim_id,
