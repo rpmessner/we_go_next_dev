@@ -91,6 +91,7 @@ defmodule WeGoNextWeb.AnalysisPickerTest do
 
     assert [%{tool: "wipe_cause"}] = Repo.all(Analysis.ToolCall)
     assert has_element?(view, "#analysis-progress", "Built-in · no model")
+    assert has_element?(view, "#analysis-progress", "1 evidence check")
   end
 
   test "promoted wipe cause runs without a model choice or model request", %{conn: conn, log: log} do

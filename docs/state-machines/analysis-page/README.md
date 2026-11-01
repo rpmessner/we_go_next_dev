@@ -9,13 +9,14 @@ log. URL parameters preserve log, scope and question selection. Saved encounter 
 remain navigable even if there are no current pulls. The default log is the Encounters
 page's displayed log, or the newest imported log by filename date. Ordering uses datetime
 tuples, not `NaiveDateTime` struct term order (which is not chronological). Selecting a
-scope starts a new question there; selecting a question shows only that question's answer.
-The composer explicitly chooses the approved Opus 5.5 model before making a paid request.
+scope opens a new-question composer there; selecting a question shows only that question's answer.
+The composer requires an explicit configured model choice before making a model request.
 
 ## Checked rules
 
-For we-cqa.8, the full TLC check reached 1,788 states (no symmetry or VIEW). All seven
-invariants and deadlock checking passed. The earlier we-cqa.4 check reached 328 states:
+For we-cqa.5, the full TLC check reached 145,860 states (no symmetry or VIEW). All eleven
+invariants and deadlock checking passed. Earlier checks reached 1,788 states (we-cqa.8)
+and 328 states (we-cqa.4):
 
 - No answer text without a log.
 - Text belongs to only the selected question.
@@ -24,6 +25,10 @@ invariants and deadlock checking passed. The earlier we-cqa.4 check reached 328 
 - The active review tab is one of Answer, Evidence, What it checked, or Verdict.
 - The picker cannot open without a log.
 - A choice is free text, a deterministic Tool binding, or a guided Playbook binding.
+- Every selected question has an explicit night, encounter, pull, or mechanic scope.
+- A follow-up composer retains the selected parent.
+- An open picker remembers the selected question and scope.
+- Cancel restores exactly the position and review/composer state from which it opened.
 
 The review region lives as `tab` and `inspector` in the pure page context. Selection resets
 review surfaces when changing questions. The adapter reads stored Tool results only; it never
@@ -67,6 +72,33 @@ inspector and text self-transitions. It is not the correctness check: `Spec.cfg`
 invariants over the full state space without VIEW. The generated implementation matrix and
 diagram retain every actual table row.
 
+## Follow-ups and navigation (we-cqa.5)
+
+Questions have an immutable nullable parent foreign key. A follow-up inherits the parent's
+exact scope; cross-scope/cross-session-log attempts and unscoped questions fail before a
+runner starts. Creation atomically stores the child and its ancestor text/answer context.
+Prior answers are explicitly unverified context, never new Tool evidence. The existing
+`Analysis.ask` default (a new session per ask and an explicit model choice) is unchanged;
+parent identity is independent of session identity. No runner/lifecycle/provider code changed.
+
+The tree indents children and grandchildren under their parent, while the breadcrumb links
+night → encounter → pull/recorded mechanic → ancestor questions → current question. Navigation
+and reload show one selected answer. Saved mechanic scopes remain named even without a new
+mechanic entry point. Current selection is URL-backed; depth indentation is capped on small
+screens, but full ancestry remains in the breadcrumb.
+
+Picker return state is data in the pure table, not a LiveView conditional. Same-selection
+background snapshots preserve an open picker or choice; navigation to a different scope,
+question or log resets them. A failing regression test caught the previous behavior where
+a background question snapshot silently closed the picker. Shared historical sessions also
+match Tool-message occurrences (not merely distinct signatures), so identical calls on
+another question cannot multiply this answer's page counts.
+
+The original app-flow model was also rerun: 73 states / 166 steps, all four rules and
+deadlock checking passed. Its Death Recap / Back rule is exercised against the actual external
+route, stable death anchor and return question URL in both LiveView and browser tests. The
+Analysis projection deliberately does not duplicate Phoenix router state or question execution.
+
 ## Regenerate
 
 From the repository root, use a fresh output directory:
@@ -84,12 +116,12 @@ For the diagram only, rerun the same command with
 From `we_go_next/`, without starting the app:
 
 ```sh
-MIX_ENV=test MIX_TEST_PARTITION=_analysis mix run --no-start -e '
+MIX_ENV=test MIX_TEST_PARTITION=_answer mix run --no-start -e '
   alias WeGoNextWeb.AnalysisLive.PageState, as: M
   File.write!("../docs/state-machines/analysis-page/implementation-matrix.md", M.matrix())
   File.write!("../docs/state-machines/analysis-page/implementation.mmd", M.diagram())'
 ```
 
 Browser evidence requires `mix assets.build` first. Run tests with the chromium shim on
-`PATH`, `MIX_TEST_PARTITION=_analysis`, and `TEST_PORT=4035`. Screenshots are written to
+`PATH`, `MIX_TEST_PARTITION=_answer`, and `TEST_PORT=4043`. Screenshots are written to
 `/tmp/briefs/wgn-analysis-shots/` by `test/features/analysis_test.exs`.

@@ -71,6 +71,7 @@ defmodule WeGoNext.Analysis.BuiltInQuestions do
   def fetch(id), do: Enum.find(@questions, &(&1.id == id))
   def deterministic?(question), do: Map.has_key?(question, :tool)
 
+  def scope_kind(%{"mechanic" => _}), do: "mechanic"
   def scope_kind(%{"pull_number" => _}), do: "pull"
   def scope_kind(%{"pull_ids" => [_ | _]}), do: "pull"
   def scope_kind(%{"boss" => _}), do: "encounter"
@@ -85,10 +86,17 @@ defmodule WeGoNext.Analysis.BuiltInQuestions do
         {:error, "Unknown built-in question."}
 
       false ->
-        {:error,
-         "Select #{if id == "wipe_cause", do: "a pull", else: "an encounter or pull"} in the tree for this question."}
+        {:error, scope_error(id, scope_kind(scope))}
     end
   end
+
+  defp scope_error(_, "mechanic"),
+    do:
+      "This built-in needs a night, encounter or pull scope. Select that scope in the tree; mechanic filters are not silently dropped."
+
+  defp scope_error(id, _),
+    do:
+      "Select #{if id == "wipe_cause", do: "a pull", else: "an encounter or pull"} in the tree for this question."
 
   defp prepare_question(%{tool: tool} = question, scope) do
     pulls = Analysis.ReadModel.pulls(%{combat_log_file_id: scope["log"]})

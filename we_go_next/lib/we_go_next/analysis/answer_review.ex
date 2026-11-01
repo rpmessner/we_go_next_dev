@@ -62,13 +62,19 @@ defmodule WeGoNext.Analysis.AnswerReview do
         for use <- uses,
             result <- results,
             result["tool_use_id"] == use["id"],
-            into: MapSet.new(),
             do: {use["name"], use["input"], decoded(result["content"])}
 
-      Enum.filter(
-        calls,
-        &MapSet.member?(signatures, {&1.tool, Map.delete(&1.args, "session_id"), &1.result})
-      )
+      {matched, _counts} = Enum.map_reduce(calls, Enum.frequencies(signatures), &match_call/2)
+      Enum.reject(matched, &is_nil/1)
+    end
+  end
+
+  defp match_call(call, counts) do
+    signature = {call.tool, Map.delete(call.args, "session_id"), call.result}
+
+    case Map.get(counts, signature, 0) do
+      0 -> {nil, counts}
+      count -> {call, Map.put(counts, signature, count - 1)}
     end
   end
 

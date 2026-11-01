@@ -2,6 +2,16 @@ defmodule WeGoNext.Analysis.BuiltInQuestionsTest do
   use ExUnit.Case, async: true
   alias WeGoNext.Analysis.{BuiltInQuestions, Playbooks, Registry}
 
+  test "a mechanic scope never silently widens to a whole night or pull" do
+    for scope <- [
+          %{"log" => 1, "mechanic" => "Eternal Venom"},
+          %{"log" => 1, "mechanic" => "Eternal Venom", "pull_ids" => [41]}
+        ] do
+      assert BuiltInQuestions.scope_kind(scope) == "mechanic"
+      assert {:error, _} = BuiltInQuestions.prepare("first_deaths", scope)
+    end
+  end
+
   test "the first eight research questions have explicit scopes and executable bindings" do
     questions = BuiltInQuestions.all()
 

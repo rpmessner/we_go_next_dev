@@ -5,6 +5,7 @@ defmodule WeGoNext.Analysis.Question do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "questions" do
     field(:session_id, :binary_id)
+    field(:parent_question_id, :binary_id)
     field(:scope, :map, default: %{})
     field(:text, :string)
     field(:model, :string)

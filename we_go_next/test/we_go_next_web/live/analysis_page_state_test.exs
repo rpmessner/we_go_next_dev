@@ -52,6 +52,94 @@ defmodule WeGoNextWeb.AnalysisPageStateTest do
     end
   end
 
+  test "random navigation preserves picker return positions, scopes, and follow-up parents" do
+    :rand.seed(:exsss, {8, 125, 519})
+
+    questions =
+      for id <- ~w(one two),
+          scope <- ~w(night pull mechanic),
+          do: %{
+            id: id,
+            state: "answered",
+            answer: "Answer #{id}",
+            scope: %{"log" => 1, "scope" => scope}
+          }
+
+    Enum.reduce(1..5000, {:no_log, PageState.initial()}, fn _, {state, ctx} ->
+      event =
+        Enum.random([
+          :snapshot,
+          :open_picker,
+          :cancel_picker,
+          :follow_up,
+          :choose_question,
+          :tab,
+          :inspect,
+          :close_inspector
+        ])
+
+      input =
+        case event do
+          :snapshot ->
+            %{
+              log: Enum.random([nil, :log]),
+              question: Enum.random([nil | questions]),
+              scope: Enum.random(~w(night pull mechanic))
+            }
+
+          :choose_question ->
+            Enum.random(~w(free_text padding wipe_cause invalid))
+
+          :tab ->
+            Enum.random(~w(answer evidence checked verdict invalid))
+
+          _ ->
+            %{row: "raw evidence"}
+        end
+
+      {:ok, next, data, _} = PageState.step(state, event, %{ctx | input: input})
+      assert not data.picker or (data.log != nil and data.picker_return != nil)
+
+      if data.picker do
+        assert data.scope == ctx.scope or event == :snapshot
+      end
+
+      if data.parent, do: assert(data.parent == data.question.id)
+
+      if event == :cancel_picker and ctx.picker do
+        assert Map.take(data, [:tab, :inspector, :parent, :choice]) == ctx.picker_return
+        assert data.question == ctx.question
+        assert data.scope == ctx.scope
+      end
+
+      if data.question && data.log, do: assert(data.question.scope["log"] == 1)
+      {next, data}
+    end)
+  end
+
+  test "background snapshots preserve an open picker and chosen question on the same selection" do
+    question = %{id: "one", state: "thinking", answer: nil}
+
+    {:ok, state, ctx, _} =
+      PageState.step(:no_log, :snapshot, %{
+        PageState.initial()
+        | input: %{log: :log, question: question}
+      })
+
+    {:ok, ^state, ctx, _} = PageState.step(state, :open_picker, ctx)
+
+    {:ok, ^state, ctx, _} =
+      PageState.step(state, :snapshot, %{ctx | input: %{log: :log, question: question}})
+
+    assert ctx.picker
+    {:ok, ^state, ctx, _} = PageState.step(state, :choose_question, %{ctx | input: "padding"})
+
+    {:ok, ^state, ctx, _} =
+      PageState.step(state, :snapshot, %{ctx | input: %{log: :log, question: question}})
+
+    assert ctx.choice == "padding"
+  end
+
   test "picker choices are explicit and cannot open without a log" do
     :rand.seed(:exsss, {9, 88, 714})
     events = [:open_picker, :cancel_picker, :choose_question]

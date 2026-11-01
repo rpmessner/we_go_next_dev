@@ -102,6 +102,22 @@ defmodule WeGoNextWeb.AnalysisAnswerTest do
     refute has_element?(view, "#evidence-inspector")
   end
 
+  test "a citation offers recorded Death Recap jumps inside its inspector", %{
+    conn: conn,
+    log: log,
+    question: q
+  } do
+    {:ok, view, _} = live(conn, "/analysis?log=#{log.id}&question=#{q.id}")
+    view |> element("#analysis-answer button") |> render_click()
+    assert has_element?(view, "#evidence-inspector", "1234")
+
+    assert has_element?(
+             view,
+             "#evidence-inspector a[href$='#death-Player-Kahnu-10000']",
+             "Open Death Recap"
+           )
+  end
+
   test "Death Recap jump targets the death and returns to the same answer", %{
     conn: conn,
     log: log,
@@ -120,6 +136,49 @@ defmodule WeGoNextWeb.AnalysisAnswerTest do
              recap,
              "#back-to-answer a[href='/analysis?log=#{log.id}&question=#{q.id}']"
            )
+  end
+
+  test "shared historical sessions do not multiply a question's identical Tool checks", %{
+    question: q
+  } do
+    [first, _second] = Repo.all(Analysis.ToolCall)
+
+    Repo.insert!(%Analysis.Question{
+      session_id: q.session_id,
+      scope: q.scope,
+      text: "Another question",
+      model: q.model,
+      state: "answered",
+      answer: "Other answer"
+    })
+
+    Repo.insert!(%Analysis.Message{
+      session_id: q.session_id,
+      question_id: q.id,
+      role: "assistant",
+      content: [
+        %{"type" => "tool_use", "id" => "one-check", "name" => "deaths", "input" => first.args}
+      ]
+    })
+
+    Repo.insert!(%Analysis.Message{
+      session_id: q.session_id,
+      question_id: q.id,
+      role: "user",
+      content: [
+        %{
+          "type" => "tool_result",
+          "tool_use_id" => "one-check",
+          "content" => Jason.encode!(first.result)
+        }
+      ]
+    })
+
+    duplicate = first |> Map.from_struct() |> Map.drop([:id, :__meta__])
+    Repo.insert!(struct(Analysis.ToolCall, duplicate))
+    review = Analysis.AnswerReview.load(q)
+    assert length(review.calls) == 1
+    assert length(hd(review.groups).pages) == 1
   end
 
   test "operator verdict is durably linked to this question", %{conn: conn, log: log, question: q} do

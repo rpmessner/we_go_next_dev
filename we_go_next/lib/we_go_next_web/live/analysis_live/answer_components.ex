@@ -53,6 +53,7 @@ defmodule WeGoNextWeb.AnalysisLive.AnswerComponents do
       <div class="flex items-center justify-between gap-3"><h3 class="font-medium">Recorded evidence · {@page.inspector.tool}</h3><button id="close-inspector" type="button" phx-click="close_inspector" class="text-sm text-blue-400">Close</button></div>
       <pre class="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs leading-5">{AnswerReview.json(%{row: @page.inspector.row, provenance: @page.inspector.source})}</pre>
       <.recap_link entry={@page.inspector} question={@page.question} log={@log} />
+      <.recap_link :for={entry <- @page.inspector[:recap_entries] || []} entry={entry} question={@page.question} log={@log} />
     </aside>
     """
   end
@@ -63,7 +64,7 @@ defmodule WeGoNextWeb.AnalysisLive.AnswerComponents do
 
   defp recap_link(assigns) do
     ~H"""
-    <.link :if={@entry.recap} navigate={(~p"/encounters/#{@entry.recap.key}?#{%{tab: "deaths", answer: @question.id, log: @log.id}}") <> "##{@entry.recap.death}"} class="mt-2 block text-sm text-blue-400">Open Death Recap →</.link>
+    <.link :if={@entry.recap} navigate={(~p"/encounters/#{@entry.recap.key}?#{%{tab: "deaths", answer: @question.id, log: @log.id}}") <> "##{@entry.recap.death}"} class="mt-2 block break-words text-sm text-blue-400">Open Death Recap · {@entry.row["player_name"] || @entry.row["target_guid"]} · {@entry.row["died_at_ms_into_fight"]} ms →</.link>
     """
   end
 end

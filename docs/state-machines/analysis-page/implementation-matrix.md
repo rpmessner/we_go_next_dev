@@ -12,9 +12,12 @@
 | no_log | inspect | has_question | no_log | inspect |
 | no_log | inspect | always | no_log |  |
 | no_log | close_inspector | always | no_log | close_inspector |
-| no_log | open_picker | has_log | no_log | open_picker |
+| no_log | open_picker | can_open_picker | no_log | open_picker |
 | no_log | open_picker | always | no_log |  |
-| no_log | cancel_picker | always | no_log | cancel_picker |
+| no_log | cancel_picker | picker_open | no_log | cancel_picker |
+| no_log | cancel_picker | always | no_log |  |
+| no_log | follow_up | can_follow_up | no_log | open_picker, follow_up |
+| no_log | follow_up | always | no_log |  |
 | no_log | choose_question | valid_choice | no_log | choose_question |
 | no_log | choose_question | always | no_log |  |
 | empty | snapshot | no_log | no_log | restore |
@@ -29,9 +32,12 @@
 | empty | inspect | has_question | empty | inspect |
 | empty | inspect | always | empty |  |
 | empty | close_inspector | always | empty | close_inspector |
-| empty | open_picker | has_log | empty | open_picker |
+| empty | open_picker | can_open_picker | empty | open_picker |
 | empty | open_picker | always | empty |  |
-| empty | cancel_picker | always | empty | cancel_picker |
+| empty | cancel_picker | picker_open | empty | cancel_picker |
+| empty | cancel_picker | always | empty |  |
+| empty | follow_up | can_follow_up | empty | open_picker, follow_up |
+| empty | follow_up | always | empty |  |
 | empty | choose_question | valid_choice | empty | choose_question |
 | empty | choose_question | always | empty |  |
 | running | snapshot | no_log | no_log | restore |
@@ -46,9 +52,12 @@
 | running | inspect | has_question | running | inspect |
 | running | inspect | always | running |  |
 | running | close_inspector | always | running | close_inspector |
-| running | open_picker | has_log | running | open_picker |
+| running | open_picker | can_open_picker | running | open_picker |
 | running | open_picker | always | running |  |
-| running | cancel_picker | always | running | cancel_picker |
+| running | cancel_picker | picker_open | running | cancel_picker |
+| running | cancel_picker | always | running |  |
+| running | follow_up | can_follow_up | running | open_picker, follow_up |
+| running | follow_up | always | running |  |
 | running | choose_question | valid_choice | running | choose_question |
 | running | choose_question | always | running |  |
 | answered | snapshot | no_log | no_log | restore |
@@ -63,9 +72,12 @@
 | answered | inspect | has_question | answered | inspect |
 | answered | inspect | always | answered |  |
 | answered | close_inspector | always | answered | close_inspector |
-| answered | open_picker | has_log | answered | open_picker |
+| answered | open_picker | can_open_picker | answered | open_picker |
 | answered | open_picker | always | answered |  |
-| answered | cancel_picker | always | answered | cancel_picker |
+| answered | cancel_picker | picker_open | answered | cancel_picker |
+| answered | cancel_picker | always | answered |  |
+| answered | follow_up | can_follow_up | answered | open_picker, follow_up |
+| answered | follow_up | always | answered |  |
 | answered | choose_question | valid_choice | answered | choose_question |
 | answered | choose_question | always | answered |  |
 | stopped | snapshot | no_log | no_log | restore |
@@ -80,8 +92,11 @@
 | stopped | inspect | has_question | stopped | inspect |
 | stopped | inspect | always | stopped |  |
 | stopped | close_inspector | always | stopped | close_inspector |
-| stopped | open_picker | has_log | stopped | open_picker |
+| stopped | open_picker | can_open_picker | stopped | open_picker |
 | stopped | open_picker | always | stopped |  |
-| stopped | cancel_picker | always | stopped | cancel_picker |
+| stopped | cancel_picker | picker_open | stopped | cancel_picker |
+| stopped | cancel_picker | always | stopped |  |
+| stopped | follow_up | can_follow_up | stopped | open_picker, follow_up |
+| stopped | follow_up | always | stopped |  |
 | stopped | choose_question | valid_choice | stopped | choose_question |
 | stopped | choose_question | always | stopped |  |

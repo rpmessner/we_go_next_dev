@@ -46,7 +46,7 @@ defmodule WeGoNextWeb.AnalysisLive.ToolAnswer do
 
   def value(assigns) do
     ~H"""
-    <span class="break-all">{scalar(@data)}</span>
+    <span class="break-words">{scalar(@data)}</span>
     """
   end
 
