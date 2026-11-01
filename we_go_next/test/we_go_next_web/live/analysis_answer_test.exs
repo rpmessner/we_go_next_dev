@@ -84,6 +84,70 @@ defmodule WeGoNextWeb.AnalysisAnswerTest do
     %{log: log, question: question}
   end
 
+  @saved_answer File.read!(Path.expand("../../fixtures/analysis/sszorak_pull_5.md", __DIR__))
+
+  test "saved Sszorak answer renders Markdown and keeps nested citations inspectable", %{
+    conn: conn,
+    log: log,
+    question: q
+  } do
+    q |> Ecto.Changeset.change(answer: @saved_answer) |> Repo.update!()
+    {:ok, view, _} = live(conn, "/analysis?log=#{log.id}&question=#{q.id}")
+    assert has_element?(view, "#analysis-answer p strong", "Kahnu")
+    assert has_element?(view, "#analysis-answer ol > li strong", "2:35, Kahnu dies.")
+    assert has_element?(view, "#analysis-answer ol ul li", "three Viscous Cyst ticks")
+    assert has_element?(view, "#analysis-answer li button", "2:26–2:35, deaths")
+    view |> element("#analysis-answer li button", "2:26–2:35, deaths") |> render_click()
+    assert has_element?(view, "#evidence-inspector", "1234")
+  end
+
+  test "streamed Markdown prefixes stay safe and complete emphasis becomes a citation button", %{
+    conn: conn,
+    log: log,
+    question: q
+  } do
+    q |> Ecto.Changeset.change(state: "writing", answer: "") |> Repo.update!()
+    {:ok, view, _} = live(conn, "/analysis?log=#{log.id}&question=#{q.id}")
+
+    for text <- [
+          "## Findings\n\n1. **Check ",
+          "[Sszorak pull 1, deaths]",
+          "**\n   - ",
+          "*position* and `cooldown`."
+        ] do
+      send(view.pid, {:analysis_question, q.id, {:text_delta, text}})
+      assert render(view) =~ "analysis-answer"
+    end
+
+    assert has_element?(view, "#analysis-answer h2", "Findings")
+    assert has_element?(view, "#analysis-answer strong button", "deaths")
+    assert has_element?(view, "#analysis-answer li em", "position")
+    assert has_element?(view, "#analysis-answer code", "cooldown")
+    view |> element("#analysis-answer strong button") |> render_click()
+    assert has_element?(view, "#evidence-inspector", "1234")
+  end
+
+  test "model HTML and Markdown attributes cannot create active page content", %{
+    conn: conn,
+    log: log,
+    question: q
+  } do
+    text =
+      "# Heading\n\n<script>alert(1)</script>\n\n<strong onclick=\"evil()\">unsafe</strong>\n\n[click](javascript:alert(1)) ![tracking](https://evil.invalid/image)\n\n**safe**{: onclick=\"evil()\"}\n\nUnmatched [unknown_tool] and **unfinished"
+
+    q |> Ecto.Changeset.change(answer: text) |> Repo.update!()
+    {:ok, view, _} = live(conn, "/analysis?log=#{log.id}&question=#{q.id}")
+    assert has_element?(view, "#analysis-answer h1", "Heading")
+    assert has_element?(view, "#analysis-answer", "**unfinished")
+
+    refute has_element?(
+             view,
+             "#analysis-answer script, #analysis-answer img, #analysis-answer [onclick], #analysis-answer a"
+           )
+
+    refute has_element?(view, "#analysis-answer button", "unknown_tool")
+  end
+
   test "answer tabs expose recorded evidence and grouped coverage", %{
     conn: conn,
     log: log,

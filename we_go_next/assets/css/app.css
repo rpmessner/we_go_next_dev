@@ -62,3 +62,27 @@
 .stat-label {
   @apply text-sm text-zinc-400;
 }
+
+/* Model answers share the review panel's restrained type and spacing. */
+.analysis-markdown > * + * { margin-top: 1rem; }
+.analysis-markdown :is(h1, h2, h3, h4, h5, h6) {
+  @apply font-semibold text-zinc-100;
+  margin-top: 1.5rem;
+  line-height: 1.5;
+}
+.analysis-markdown > :first-child { margin-top: 0; }
+.analysis-markdown h1 { font-size: 1.25rem; }
+.analysis-markdown h2 { font-size: 1.125rem; }
+.analysis-markdown strong { @apply font-semibold text-zinc-100; }
+.analysis-markdown ul { list-style-type: disc; padding-left: 1.5rem; }
+.analysis-markdown ol { list-style-type: decimal; padding-left: 1.5rem; }
+.analysis-markdown li + li { margin-top: .5rem; }
+.analysis-markdown li > :is(ul, ol, p) { margin-top: .5rem; }
+.analysis-markdown li > p:first-child { margin-top: 0; }
+.analysis-markdown li::marker { @apply text-zinc-400; }
+.analysis-markdown code { @apply rounded bg-zinc-900 px-1 py-0.5 text-xs text-zinc-200; }
+.analysis-markdown pre { @apply overflow-x-auto rounded-lg bg-zinc-900 p-3; }
+.analysis-markdown pre code { padding: 0; }
+.analysis-markdown blockquote { @apply border-l-2 border-zinc-600 pl-4 text-zinc-400; }
+.analysis-markdown hr { @apply border-zinc-700; }
+.analysis-markdown del { text-decoration: line-through; }
