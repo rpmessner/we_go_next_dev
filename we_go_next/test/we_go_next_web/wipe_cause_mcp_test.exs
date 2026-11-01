@@ -77,11 +77,7 @@ defmodule WeGoNextWeb.WipeCauseMCPTest do
 
     assert [%{tool: "wipe_cause", error: nil}] = Repo.all(ToolCall)
 
-    assert result.data.most_common_deciding_killing_blow == %{
-             spell_id: 1_285_999,
-             spell_name: "Mutilate",
-             count: 1
-           }
+    assert result.data.most_common_deciding_killing_blow == nil
 
     assert {:error, _} = BuiltInQuestions.answer("missing", %{})
   end
@@ -140,5 +136,14 @@ defmodule WeGoNextWeb.WipeCauseMCPTest do
 
     assert WipeCause.most_common(rows) == %{spell_id: 2, spell_name: "name", count: 2}
     assert WipeCause.most_common([]) == nil
+  end
+
+  test "no most common blow when no deciding killing blow repeats" do
+    # Sszorak pull 5: three deciding deaths, three different blows
+    rows =
+      for spell <- [387_846, 1_285_999, 1_234_567, nil],
+          do: %{killing_blow_spell_id: spell, killing_blow_spell_name: "name"}
+
+    assert WipeCause.most_common(rows) == nil
   end
 end

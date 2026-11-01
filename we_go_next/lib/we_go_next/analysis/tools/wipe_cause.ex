@@ -13,7 +13,7 @@ defmodule WeGoNext.Analysis.Tools.WipeCause do
       "excluding kills and resets under 10s. Reads gold, never a model. These are earliest survival " <>
       "losses, not proof of the first mistake or causation. Unknown avoidability stays null. " <>
       "Includes the most common deciding killing blow across ALL requested pulls (death count, " <>
-      "not pull count; ties by spell id). Missing/stale gold or silver must be rebuilt/reimported. " <>
+      "not pull count; ties by spell id); null when no blow kills at least twice. Missing/stale gold or silver must be rebuilt/reimported. " <>
       "Follow next_cursor with identical arguments."
   end
 
@@ -60,6 +60,9 @@ defmodule WeGoNext.Analysis.Tools.WipeCause do
     |> Enum.sort_by(fn {spell, deaths} -> {-length(deaths), spell} end)
     |> case do
       [] ->
+        nil
+
+      [{_spell, [_single]} | _] ->
         nil
 
       [{spell, deaths} | _] ->
