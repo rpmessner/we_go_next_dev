@@ -459,6 +459,126 @@ defmodule WeGoNext.Analysis.QuestionRunnerTest do
     assert Analysis.get_question(question.id).state == "failed"
   end
 
+  @tag capture_log: true
+  test "an init crash fails the persisted draft and explicit Retry starts its first run", %{
+    scope: scope
+  } do
+    Ecto.Adapters.SQL.query!(
+      Repo,
+      "ALTER TABLE analysis.messages ADD CONSTRAINT reject_initial_message CHECK (role <> 'user') NOT VALID"
+    )
+
+    assert {:error, "Could not start question process"} =
+             Analysis.ask(scope, "Start failure", req_options: [plug: {Req.Test, __MODULE__}])
+
+    question = Repo.one!(from(q in Analysis.Question, where: q.text == "Start failure"))
+    assert question.state == "failed"
+    assert question.error =~ "Could not start question process"
+    assert question.lifecycle["model_calls"] == 0
+    refute question.lifecycle["timer"]
+    assert Registry.whereis_name({Analysis.QuestionRegistry, question.id}) == :undefined
+
+    Ecto.Adapters.SQL.query!(
+      Repo,
+      "ALTER TABLE analysis.messages DROP CONSTRAINT reject_initial_message"
+    )
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      messages = Jason.decode!(body)["messages"]
+      assert hd(messages)["role"] == "user"
+      assert hd(hd(messages)["content"])["text"] =~ "Start failure\nScope:"
+      respond(conn, [%{"type" => "text", "text" => "Retried from draft"}], "end_turn")
+    end)
+
+    Analysis.subscribe_question(question.id)
+
+    assert :ok =
+             QuestionRunner.event(question.id, :retry,
+               req_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    await_state(question.id, :answered)
+    assert Analysis.get_question(question.id).answer == "Retried from draft"
+  end
+
+  test "boot recovery fails an empty orphaned draft without paid work", %{scope: scope} do
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
+
+    question =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        model: session.model,
+        text: "Orphan"
+      })
+
+    assert :ok = QuestionRunner.recover_orphans()
+    recovered = Analysis.get_question(question.id)
+    assert recovered.state == "failed"
+    assert recovered.error =~ "interrupted"
+    assert recovered.lifecycle["model_calls"] == 0
+    refute recovered.lifecycle["timer"]
+    assert :ok = QuestionRunner.recover_orphans()
+    assert Analysis.get_question(question.id) == recovered
+  end
+
+  test "draft recovery keeps the persisted Codex budget and ignores a live owner", %{scope: scope} do
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
+    ctx = Analysis.QuestionLifecycle.initial(regime: :question, token_budget: 1234)
+
+    question =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        model: "gpt-6-astra",
+        text: "Not started",
+        lifecycle: ctx
+      })
+
+    Registry.register(Analysis.QuestionRegistry, question.id, nil)
+    assert :ok = QuestionRunner.recover_orphans()
+    assert Analysis.get_question(question.id).state == "draft"
+    Registry.unregister(Analysis.QuestionRegistry, question.id)
+    assert :ok = QuestionRunner.recover_orphans()
+    recovered = Analysis.get_question(question.id)
+    assert recovered.state == "failed"
+    assert recovered.lifecycle["regime"] == "question"
+    assert recovered.lifecycle["cap"] == 1234
+    assert recovered.lifecycle["spend_microusd"] == nil
+    refute recovered.lifecycle["lease_open"]
+  end
+
+  test "a legacy empty Codex draft without an approved allowance recovers without paid work", %{
+    scope: scope
+  } do
+    old_budget = Application.get_env(:we_go_next, :analysis_codex_token_budget)
+    Application.delete_env(:we_go_next, :analysis_codex_token_budget)
+
+    on_exit(fn ->
+      if old_budget,
+        do: Application.put_env(:we_go_next, :analysis_codex_token_budget, old_budget),
+        else: Application.delete_env(:we_go_next, :analysis_codex_token_budget)
+    end)
+
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
+
+    question =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        model: "gpt-6-astra",
+        text: "Old draft"
+      })
+
+    assert :ok = QuestionRunner.recover_orphans()
+    recovered = Analysis.get_question(question.id)
+    assert recovered.state == "failed"
+    assert recovered.lifecycle["cap"] == 0
+    assert recovered.lifecycle["regime"] == "question"
+    Analysis.subscribe_question(question.id)
+    assert :ok = QuestionRunner.event(question.id, :retry)
+    await_state(question.id, :limit_hit)
+    assert Analysis.get_question(question.id).lifecycle["model_calls"] == 0
+  end
+
   test "boot recovery makes orphaned paid work retryable without replay", %{scope: scope} do
     {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
 

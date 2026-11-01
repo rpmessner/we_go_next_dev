@@ -68,7 +68,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
 
   defp start_stored(question, opts) do
     question =
-      if state(question) in [:thinking, :calling_tool, :writing] or
+      if state(question) in [:draft, :thinking, :calling_tool, :writing] or
            question.lifecycle["tool_in_flight"] == true,
          do: recover_snapshot(question),
          else: question
@@ -116,12 +116,30 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     |> Repo.update!()
   end
 
+  @doc false
+  def fail_start(question, opts) do
+    {:ok, :failed, ctx, []} =
+      QuestionLifecycle.step(:draft, :start_failed, QuestionLifecycle.initial(opts))
+
+    question =
+      question
+      |> Ecto.Changeset.change(
+        state: "failed",
+        lifecycle: ctx,
+        error: "Could not start question process; Retry to try again"
+      )
+      |> Repo.update!()
+
+    notify_snapshot(question)
+    question
+  end
+
   @doc "Recovers interrupted snapshots without running any effect or replaying a paid request."
   def recover_orphans do
     Repo.all(
       from(q in Question,
         where:
-          q.state in ["thinking", "calling_tool", "writing"] or
+          q.state in ["draft", "thinking", "calling_tool", "writing"] or
             fragment("?->>'tool_in_flight' = 'true'", q.lifecycle)
       )
     )
@@ -138,7 +156,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     {:ok, question} =
       Repo.transaction(fn ->
         question = Repo.one!(from(q in Question, where: q.id == ^question.id, lock: "FOR UPDATE"))
-        ctx = QuestionLifecycle.restore(question.lifecycle)
+        ctx = restore_context(question)
         record_interrupted_tool(question)
 
         {:ok, next, ctx, _} = QuestionLifecycle.step(state(question), :recover, ctx)
@@ -158,6 +176,20 @@ defmodule WeGoNext.Analysis.QuestionRunner do
 
     question
   end
+
+  defp restore_context(%{state: "draft", lifecycle: snapshot, model: model})
+       when snapshot == %{} do
+    if Provider.regime(model) == :question do
+      QuestionLifecycle.initial(
+        regime: :question,
+        token_budget: Application.get_env(:we_go_next, :analysis_codex_token_budget) || 0
+      )
+    else
+      QuestionLifecycle.initial()
+    end
+  end
+
+  defp restore_context(question), do: QuestionLifecycle.restore(question.lifecycle)
 
   defp record_interrupted_tool(question) do
     messages = Repo.all(from(m in Message, where: m.question_id == ^question.id, order_by: m.id))
@@ -242,20 +274,35 @@ defmodule WeGoNext.Analysis.QuestionRunner do
         data
       end
 
-    if question.state == "draft" do
-      append(data, "user", [
-        %{
-          "type" => "text",
-          "text" => question.text <> "\nScope: " <> Jason.encode!(question.scope)
-        }
-      ])
+    ensure_question_message(data)
 
+    if question.state == "draft" do
       event = if data.ctx.kind == :builtin, do: :ask_builtin, else: :ask_agent
       {:ok, :draft, data, [{:next_event, :internal, event}]}
     else
       {:ok, state(question), data}
     end
   end
+
+  defp ensure_question_message(%{question: %{state: state} = question} = data)
+       when state in ["draft", "failed"] do
+    content = [
+      %{
+        "type" => "text",
+        "text" => question.text <> "\nScope: " <> Jason.encode!(question.scope)
+      }
+    ]
+
+    unless Repo.exists?(
+             from(m in Message,
+               where: m.question_id == ^question.id and m.role == "user" and m.content == ^content
+             )
+           ) do
+      append(data, "user", content)
+    end
+  end
+
+  defp ensure_question_message(_data), do: :ok
 
   @impl true
   def handle_event(type, event, state, data) do

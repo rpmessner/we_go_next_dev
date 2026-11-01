@@ -16,14 +16,21 @@ compatibility symlinks here. The generated table matrix and diagram stay there.
   completions are recorded independently of model-request counting. Cost is
   unknown, not zero or API-price spend.
 - Both retain the ten-minute timer, one Continue, explicit Retry, and durable
-  verdicts. Retry/Continue re-arm the timer. Recovery never starts paid work;
-  it fails an interrupted question and closes its lease. Terminal runners stop
-  when no locally owned Tool is outstanding.
+  verdicts. Retry/Continue re-arm the timer. `StartFailed` moves draft to failed
+  without paid work; the adapter stores the startup failure reason. Boot recovery
+  also fails orphaned drafts, including legacy empty snapshots. Drafts now persist
+  their initial kind/budget before starting the runner. Agent Retry keeps that
+  budget and ensures the original prompt is present; built-in Retry is explicitly
+  ignored (run it again from the picker), preserving `BuiltinNeverCallsModel`.
+  Recovery never starts paid work; it fails an interrupted question and closes
+  its lease. Terminal runners stop when no locally owned Tool is outstanding.
+  An old empty Codex draft uses the configured token allowance, or zero if none
+  is configured, so recovery cannot invent an allowance or block boot.
 
 ## Verification
 
 [TLC, Claude](tlc-report.md) and [TLC, Codex](codex-tlc-report.md) check the original
-five invariants, stopped-runner quiescence, `CancelStopsToolAccess`,
+five invariants, `DraftIsUnpaid`, `NoStrandedDraft`, stopped-runner quiescence, `CancelStopsToolAccess`,
 `BudgetExceededStopsRun`, `NoFabricatedCost`, and deadlock freedom. The Codex graph
 exceeds the renderer's 500-state chart budget; TLC still checks every invariant.
 The [chart](chart.mmd) depicts the Claude graph. The SVG is the earlier Claude
@@ -35,7 +42,7 @@ stubs with empty test homes. Integration/browser tests exercise the actual lease
 MCP endpoint, Tool audit, transcript, token crossing, cancellation, timeout,
 owner loss, and unknown-cost display. No live question is part of the tests.
 
-The model abstracts DB writes as atomic, token crossings as a saturated count,
+The model abstracts DB writes (including the failure reason) as atomic, token crossings as a saturated count,
 and cost as a classification, not an invoice. Reported tokens can overshoot a
 real cap before the CLI reports them; the runtime stops at the first report.
 The model does not prove upstream admission control, network cancellation/refunds,
@@ -61,6 +68,8 @@ TLA2TOOLS=/tmp/claude-1000/statechart-tools/tla2tools.jar JAVA=/usr/bin/java \
 ```
 
 API spend/attempt admission has a companion [budget model](../question-limits/README.md).
+It starts at `thinking`, after startup: draft failure/recovery admits no request,
+changes no spend and uses the existing Retry admission path, so it is unchanged.
 The original four TLC fixes remain in this lifecycle; their runtime tests now also
 cover every running timer state and every state's late Tool recording explicitly.
 

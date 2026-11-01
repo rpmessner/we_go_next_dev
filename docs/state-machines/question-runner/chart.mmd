@@ -14,79 +14,84 @@ stateDiagram-v2
   class lg3 orange
   s0: Question picked (up)
   s1: Computing (built-in, no model) (up)
-  s2: Agent working (up)
-  s3: Answered (up)
-  s4: Running a Tool (up)
-  s5: Cancelled (up)
-  s6: Error, Retry offered (up)
-  s7: Stopped at a limit (up)
-  s8: Agent working (lost)
-  s9: Writing the answer (up)
-  s10: Answered (down)
-  s11: Running a Tool (lost)
-  s12: Cancelled (down)
-  s13: Error, Retry offered (down)
-  s14: Verdict recorded (up)
-  s15: Stopped at a limit (down)
-  s16: Writing the answer (lost)
-  s17: Cancelled (lost)
-  s18: Verdict recorded (down)
-  s19: Stopped at a limit (lost)
+  s2: Question picked (lost)
+  s3: Error, Retry offered (down)
+  s4: Agent working (up)
+  s5: Answered (up)
+  s6: Running a Tool (up)
+  s7: Cancelled (up)
+  s8: Error, Retry offered (up)
+  s9: Stopped at a limit (up)
+  s10: Agent working (lost)
+  s11: Writing the answer (up)
+  s12: Answered (down)
+  s13: Running a Tool (lost)
+  s14: Cancelled (down)
+  s15: Verdict recorded (up)
+  s16: Stopped at a limit (down)
+  s17: Writing the answer (lost)
+  s18: Cancelled (lost)
+  s19: Verdict recorded (down)
+  s20: Stopped at a limit (lost)
   [*] --> s0
-  s0 --> s2: you ask [needs AI]
+  s0 --> s2: process lost
+  s0 --> s3: runner fails to start [Retry offered]
+  s0 --> s4: you ask [needs AI]
   s0 --> s1: you ask [built-in]
-  s1 --> s3: Tool returns
-  s2 --> s4: calls a Tool [Claude request budget left]
-  s2 --> s5: Cancel
-  s2 --> s6: AI call fails
-  s2 --> s7: 10 min pass or budget used up
-  s2 --> s8: process lost
-  s2 --> s9: starts answering
-  s3 --> s10: runner stops [no Tool outstanding]
-  s3 --> s14: you give a verdict
-  s4 --> s11: process lost
-  s4 --> s5: Cancel
-  s4 --> s7: 10 min pass
-  s4 --> s2: Tool returns
+  s1 --> s5: Tool returns
+  s2 --> s3: boot records interruption [no paid replay]
+  s3 --> s8: operator resumes stored snapshot
+  s4 --> s6: calls a Tool [Claude request budget left]
+  s4 --> s7: Cancel
+  s4 --> s8: AI call fails
+  s4 --> s9: 10 min pass or budget used up
+  s4 --> s10: process lost
+  s4 --> s11: starts answering
   s5 --> s12: runner stops [no Tool outstanding]
-  s6 --> s2: Retry
-  s6 --> s13: runner stops [no Tool outstanding]
-  s7 --> s15: runner stops [no Tool outstanding]
-  s7 --> s2: Continue [once, no Tool running]
-  s8 --> s13: boot records interruption [no paid replay]
-  s9 --> s3: answer done
-  s9 --> s5: Cancel
-  s9 --> s6: AI call fails
-  s9 --> s7: 10 min pass
-  s9 --> s16: process lost
-  s10 --> s3: operator resumes stored snapshot
-  s11 --> s13: boot records interruption [no paid replay]
-  s5 --> s17: process lost
-  s13 --> s6: operator resumes stored snapshot
-  s14 --> s18: runner stops [no Tool outstanding]
-  s15 --> s7: operator resumes stored snapshot
-  s7 --> s19: process lost
-  s16 --> s13: boot records interruption [no paid replay]
-  s17 --> s12: boot records interruption [no paid replay]
-  s18 --> s14: operator resumes stored snapshot
-  s19 --> s15: boot records interruption [no paid replay]
+  s5 --> s15: you give a verdict
+  s6 --> s13: process lost
+  s6 --> s7: Cancel
+  s6 --> s9: 10 min pass
+  s6 --> s4: Tool returns
+  s7 --> s14: runner stops [no Tool outstanding]
+  s8 --> s3: runner stops [no Tool outstanding]
+  s8 --> s4: Retry
+  s9 --> s16: runner stops [no Tool outstanding]
+  s9 --> s4: Continue [once, no Tool running]
+  s10 --> s3: boot records interruption [no paid replay]
+  s11 --> s5: answer done
+  s11 --> s7: Cancel
+  s11 --> s8: AI call fails
+  s11 --> s9: 10 min pass
+  s11 --> s17: process lost
+  s12 --> s5: operator resumes stored snapshot
+  s13 --> s3: boot records interruption [no paid replay]
+  s7 --> s18: process lost
+  s15 --> s19: runner stops [no Tool outstanding]
+  s16 --> s9: operator resumes stored snapshot
+  s9 --> s20: process lost
+  s17 --> s3: boot records interruption [no paid replay]
+  s18 --> s14: boot records interruption [no paid replay]
+  s19 --> s15: operator resumes stored snapshot
+  s20 --> s16: boot records interruption [no paid replay]
   class s0 tan
   class s1 blue
-  class s2 blue
-  class s3 teal
+  class s2 tan
+  class s3 orange
   class s4 blue
-  class s5 orange
-  class s6 orange
+  class s5 teal
+  class s6 blue
   class s7 orange
-  class s8 blue
-  class s9 blue
-  class s10 teal
+  class s8 orange
+  class s9 orange
+  class s10 blue
   class s11 blue
-  class s12 orange
-  class s13 orange
-  class s14 teal
-  class s15 orange
-  class s16 blue
-  class s17 orange
-  class s18 teal
-  class s19 orange
+  class s12 teal
+  class s13 blue
+  class s14 orange
+  class s15 teal
+  class s16 orange
+  class s17 blue
+  class s18 orange
+  class s19 teal
+  class s20 orange

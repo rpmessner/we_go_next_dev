@@ -97,6 +97,39 @@ defmodule WeGoNextWeb.AnalysisLimitsFeatureTest do
     browser |> AnalysisPage.assert_answer("Completed finding")
   end
 
+  test "an orphaned draft shows its failure reason instead of Starting and can Retry", %{
+    session: browser,
+    log: log
+  } do
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(log.id)})
+
+    question =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        scope: %{"log" => log.id},
+        model: session.model,
+        text: "Why did the question never start?"
+      })
+
+    :ok = Analysis.QuestionRunner.recover_orphans()
+
+    browser =
+      browser
+      |> AnalysisPage.navigate(%{log: log.id, question: question.id})
+      |> AnalysisPage.assert_stopped()
+      |> AnalysisLimitsPage.assert_text(
+        "Analysis interrupted by a process restart; Retry to resume"
+      )
+      |> AnalysisLimitsPage.assert_text("Analysis failed. You can Retry explicitly.")
+      |> AnalysisLimitsPage.shots("draft_start_failed")
+      |> AnalysisLimitsPage.retry()
+      |> AnalysisPage.assert_running()
+
+    assert_receive {:limits_request, worker}, 5000
+    send(worker, :finish)
+    browser |> AnalysisPage.assert_answer("Completed finding")
+  end
+
   test "every stopped control state fits desktop and 390px", %{session: browser, log: log} do
     {:ok, session} = Analysis.start_session(%{"log" => to_string(log.id)})
 

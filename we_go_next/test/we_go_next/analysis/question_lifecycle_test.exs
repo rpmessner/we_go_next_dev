@@ -2,6 +2,24 @@ defmodule WeGoNext.Analysis.QuestionLifecycleTest do
   use ExUnit.Case, async: true
   alias WeGoNext.Analysis.QuestionLifecycle, as: Machine
 
+  test "draft start failure and recovery are unpaid and agent Retry arms a fresh run" do
+    for opts <- [[], [regime: :question, token_budget: 1000]],
+        event <- [:start_failed, :recover] do
+      ctx = Machine.initial(opts)
+      assert {:ok, :failed, failed, effects} = Machine.step(:draft, event, ctx)
+      refute :request_model in effects
+      refute failed.timer
+      assert failed.model_calls == 0
+      assert {:ok, :thinking, %{timer: true}, effects} = Machine.step(:failed, :retry, failed)
+      assert :request_model in effects
+    end
+  end
+
+  test "built-in start failures never become paid work on Retry" do
+    {:ok, :failed, ctx, []} = Machine.step(:draft, :start_failed, Machine.initial(kind: :builtin))
+    assert {:ok, :failed, ^ctx, []} = Machine.step(:failed, :retry, ctx)
+  end
+
   test "AskAgent arms the question timer" do
     assert {:ok, :thinking, %{timer: true}, [:arm_timer, :request_model]} =
              Machine.step(:draft, :ask_agent, Machine.initial())
@@ -16,6 +34,13 @@ defmodule WeGoNext.Analysis.QuestionLifecycleTest do
                                                                                             ctx} ->
         event = Enum.at(Machine.events(), :rand.uniform(length(Machine.events())) - 1)
         {:ok, state, ctx, _} = Machine.step(state, event, ctx)
+
+        if state == :draft do
+          assert ctx.model_calls == 0 and ctx.turns == 0 and not ctx.timer and
+                   not ctx.tool_in_flight,
+                 "DraftIsUnpaid"
+        end
+
         assert kind != :builtin or ctx.model_calls == 0, "BuiltinNeverCallsModel"
         assert ctx.turns <= ctx.cap, "StaysWithinBudget"
         assert state not in [:thinking, :calling_tool, :writing] or ctx.timer, "RunningHasTimer"
@@ -43,10 +68,11 @@ defmodule WeGoNext.Analysis.QuestionLifecycleTest do
       {:ok, next, recovered, effects} = Machine.step(state, :recover, ctx)
       refute :request_model in effects
       refute :start_tool in effects
+      refute next == :draft, "NoStrandedDraft"
       assert recovered.model_calls == ctx.model_calls
       assert recovered.turns == ctx.turns
 
-      if state in [:thinking, :calling_tool, :writing] do
+      if state in [:draft, :thinking, :calling_tool, :writing] do
         assert next == :failed
         refute recovered.timer
       end
