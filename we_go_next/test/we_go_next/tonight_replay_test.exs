@@ -35,7 +35,11 @@ defmodule WeGoNext.TonightReplayTest do
     assert Enum.all?(wipes, &(&1.phase == :ready))
     assert Enum.map(wipes, & &1.top_blow.spell_name) == List.duplicate("Eternal Venom", 7)
     assert Enum.all?(wipes, &(&1.top_blow.count in 5..10))
-    assert Enum.any?(page.repeating, &(&1.spell_name == "Eternal Venom" and &1.pulls == 7))
+
+    assert Enum.any?(page.repeating, fn boss ->
+             Enum.any?(boss.blows, &(&1.spell_name == "Eternal Venom" and &1.pulls == 7))
+           end)
+
     session = %{id: "tonight-replay", combat_log_file_id: result.file.id}
 
     assert {:ok, tool} =

@@ -15,12 +15,33 @@ defmodule WeGoNext.TonightTest do
     assert %{cards: [_, _], repeating: []} = Tonight.load(file)
     add_deaths(b, 1)
     page = Tonight.load(file)
-    assert [%{spell_name: "Uncatalogued Forever Venom", pulls: 2}] = page.repeating
+
+    assert [
+             %{
+               encounter_name: "Forever Boss",
+               blows: [%{spell_name: "Uncatalogued Forever Venom", pulls: 2}]
+             }
+           ] = page.repeating
+
     assert Enum.all?(page.cards, &(&1.phase == :ready))
     assert hd(page.cards).first_death.player_name == "Longplayer-Forever"
     assert hd(page.cards).top_blow.spell_name == "Uncatalogued Forever Venom"
     Repo.update_all(DimEncounter, set: [failure_derivation_version: nil])
     assert Enum.all?(Tonight.load(file).cards, &(&1.phase == :stale))
+    assert Tonight.load(file).repeating == []
+  end
+
+  test "the same blow once on different bosses never counts as recurring" do
+    user = Accounts.get_or_create_default_user()
+
+    file =
+      Repo.insert!(%CombatLogFile{file_path: "/_forever_/Logs/two-bosses.txt", user_id: user.id})
+
+    a = pull(file, 0, 100_000)
+    b = pull(file, 1000, 100_000)
+    Repo.update!(Ecto.Changeset.change(b, wow_encounter_id: "8888", name: "Other Boss"))
+    add_deaths(a, 2)
+    add_deaths(b, 1)
     assert Tonight.load(file).repeating == []
   end
 

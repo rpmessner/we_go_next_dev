@@ -48,7 +48,10 @@ defmodule WeGoNext.Tonight do
     current_ids = for c <- cards, c.phase == :ready and c.outcome == "Wipe", do: c.dim_id
 
     repeating =
-      WipeCause.recurring_deaths(Enum.filter(deaths, &(&1.encounter_dim_id in current_ids)))
+      WipeCause.recurring_for_encounters(
+        Enum.filter(deaths, &(&1.encounter_dim_id in current_ids)),
+        dimensions
+      )
 
     %{cards: cards, repeating: repeating}
   end
