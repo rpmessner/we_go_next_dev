@@ -87,10 +87,10 @@ defmodule WeGoNextWeb.Features.TonightTest do
       |> Page.health_card("7.0% remaining")
       |> Page.screenshot("best-mobile")
       |> Page.desktop()
-      |> Page.health_card("0.0% remaining")
+      |> Page.health_card("Killed")
       |> Page.screenshot("kill-desktop")
       |> Page.mobile()
-      |> Page.health_card("0.0% remaining")
+      |> Page.health_card("Killed")
       |> Page.screenshot("kill-mobile")
       |> Page.desktop()
 

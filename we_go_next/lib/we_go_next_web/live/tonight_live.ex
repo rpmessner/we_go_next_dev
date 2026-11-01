@@ -182,7 +182,7 @@ defmodule WeGoNextWeb.TonightLive do
         <p class="mt-1 text-xs text-zinc-400">Killing blows recurring across wipes of the same boss · all player deaths. Not proof of the first mistake.</p>
         <p :if={@repeating == []} class="mt-4 text-sm text-zinc-400">No repeating killing blows in current checks yet.</p>
         <div :for={boss <- @repeating} class="mt-4">
-        <h3 class="break-words text-sm font-medium text-zinc-200">{boss.encounter_name}</h3>
+        <h3 class="break-words text-xs font-semibold tracking-wide text-wow-gold">{boss.encounter_name}</h3>
         <ul class="mt-2 divide-y divide-zinc-700">
           <li :for={blow <- Enum.take(boss.blows, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
             <span class="min-w-0 break-words line-clamp-2" title={spell_name(blow)}>{spell_name(blow)}</span>
@@ -193,7 +193,7 @@ defmodule WeGoNextWeb.TonightLive do
           <button type="button" id={"repeats-toggle-#{boss.encounter_id}"} aria-expanded="false" aria-controls={"repeats-extra-#{boss.encounter_id}"}
             phx-click={JS.toggle(to: "#repeats-extra-#{boss.encounter_id}") |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "#repeats-toggle-#{boss.encounter_id}")}
             class="text-left hover:text-zinc-200">
-            {length(boss.blows) - 3} more recurring killing blows
+            <span aria-hidden="true">▸</span> {length(boss.blows) - 3} more recurring killing blows
           </button>
           <ul id={"repeats-extra-#{boss.encounter_id}"} class="hidden mt-2 divide-y divide-zinc-700">
             <li :for={blow <- Enum.drop(boss.blows, 3)} class="flex items-baseline justify-between gap-4 py-2 text-sm">
@@ -233,7 +233,8 @@ defmodule WeGoNextWeb.TonightLive do
             <div class="min-w-0">
               <p class="text-xs text-zinc-400">Boss health{if card.outcome == "Wipe", do: " · last observed"}</p>
               <p :if={is_nil(card.boss_remaining)} class="mt-1 text-sm text-zinc-500">Boss health unavailable</p>
-              <p :if={is_number(card.boss_remaining)} class="mt-1 text-sm text-zinc-100">{percent(card.boss_remaining)} remaining</p>
+              <p :if={card.outcome == "Kill" and is_number(card.boss_remaining)} class="mt-1 text-sm text-zinc-100">Killed</p>
+              <p :if={card.outcome != "Kill" and is_number(card.boss_remaining)} class="mt-1 text-sm text-zinc-100">{percent(card.boss_remaining)} remaining</p>
               <p :if={is_number(card.night_best)} class="mt-1 text-xs text-zinc-400">
                 Night best wipe · {percent(card.night_best)}<span :if={card.best_pull} class="text-wow-gold"> · Best wipe</span>
               </p>
