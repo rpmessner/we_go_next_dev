@@ -280,7 +280,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
 
       data.question
       |> Ecto.Changeset.change(state: to_string(next), lifecycle: data.ctx, error: data.error)
-      |> Repo.update!(mode: :savepoint)
+      |> Repo.update!(write_opts())
     end)
   rescue
     _ -> :unavailable
@@ -357,7 +357,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     ctx = %{data.ctx | token_used: used, usage: usage}
 
     question =
-      data.question |> Ecto.Changeset.change(lifecycle: ctx) |> Repo.update!(mode: :savepoint)
+      data.question |> Ecto.Changeset.change(lifecycle: ctx) |> Repo.update!(write_opts())
 
     data = %{data | ctx: ctx, question: question}
     broadcast(data, delta)
@@ -509,7 +509,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
         answer: data.answer,
         error: data.error
       )
-      |> Repo.update!(mode: :savepoint)
+      |> Repo.update!(write_opts())
 
     data = %{data | question: question}
     {data, actions} = Enum.reduce(effects, {data, []}, &effect/2)
@@ -636,9 +636,14 @@ defmodule WeGoNext.Analysis.QuestionRunner do
         usage: response["usage"] || %{},
         stop_reason: response["stop_reason"]
       },
-      mode: :savepoint
+      write_opts()
     )
   end
+
+  # A savepoint keeps a failed write from aborting an enclosing transaction
+  # (the test sandbox), but Postgres rejects savepoint mode when no
+  # transaction is open, which is every write in dev and prod.
+  defp write_opts, do: if(Repo.in_transaction?(), do: [mode: :savepoint], else: [])
 
   defp run_tool(call, session_id) do
     args = Map.put(call["input"], "session_id", session_id)

@@ -557,6 +557,10 @@ session
 
 **Reference:** See `~/dev/fun/tilex/test/support/pages/` for the original pattern.
 
+### Sandbox blind spots
+
+Every test runs inside the SQL sandbox's transaction, so code that only works inside a transaction passes the suite and fails in dev. Example: `Repo.insert!(..., mode: :savepoint)` raises "transaction is not started" outside a transaction; gate it on `Repo.in_transaction?()`. Run new write paths once against dev before calling them done.
+
 ### Caching
 
 Explore all other alternatives before reaching for ets table caching
