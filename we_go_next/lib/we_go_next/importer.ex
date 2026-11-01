@@ -235,6 +235,12 @@ defmodule WeGoNext.Importer do
         medallion_results = run_medallion_imports(pending_encounters, updated_clf, opts)
         updated_clf = finish_reparse(updated_clf, parsed_end_byte)
 
+        broadcast_pipeline(
+          updated_clf.id,
+          :open_pull,
+          WeGoNext.Tonight.OpenPull.read(updated_clf)
+        )
+
         {:ok,
          %{
            file: updated_clf,
@@ -299,18 +305,32 @@ defmodule WeGoNext.Importer do
 
   defp run_medallion_imports(encounters, %CombatLogFile{} = clf, opts) do
     Enum.map(encounters, fn encounter ->
+      meta = pipeline_meta(encounter)
+
+      broadcast_pipeline(clf.id, :encounter_end, meta)
+
+      event =
+        if encounter.success == false and encounter.fight_time_ms < 10_000,
+          do: :imported_short_reset,
+          else: :imported
+
+      broadcast_pipeline(clf.id, event, meta)
+
       case run_medallion_import(encounter, clf, opts) do
         {:ok, _result} = ok ->
           encounter
           |> Ecto.Changeset.change(medallion_state: "complete", medallion_error: nil)
           |> Repo.update!()
 
+          broadcast_pipeline(clf.id, :checks_done, meta)
           ok
 
         {:error, reason} = error ->
           encounter
           |> Ecto.Changeset.change(medallion_state: "failed", medallion_error: inspect(reason))
           |> Repo.update!()
+
+          broadcast_pipeline(clf.id, :step_failed, Map.put(meta, :error, inspect(reason)))
 
           Logger.warning(
             "Failed medallion import for encounter #{encounter.id}: #{inspect(reason)}"
@@ -322,11 +342,16 @@ defmodule WeGoNext.Importer do
   end
 
   defp run_medallion_import(%EncounterRecord{} = encounter, %CombatLogFile{} = clf, opts) do
+    meta = pipeline_meta(encounter)
+
     with {:ok, events} <- parse_events_for_encounter(clf, encounter),
          {:ok, dim_encounter} <- get_or_create_dim_encounter(encounter, clf),
          {:ok, %{counts: silver_counts}} <-
            Silver.project_and_persist(dim_encounter, events: events),
+         :ok <- broadcast_pipeline(clf.id, :projected, meta),
          {:ok, gold_result} <- RebuildEncounter.rebuild(dim_encounter, rebuild_opts(opts)) do
+      broadcast_pipeline(clf.id, :built, meta)
+
       {:ok,
        %{
          encounter_id: encounter.id,
@@ -336,6 +361,18 @@ defmodule WeGoNext.Importer do
          gold: gold_result
        }}
     end
+  end
+
+  defp pipeline_meta(encounter) do
+    Map.take(encounter, [:start_byte, :name, :fight_time_ms, :success])
+  end
+
+  defp broadcast_pipeline(file_id, event, meta) do
+    Phoenix.PubSub.broadcast(
+      WeGoNext.PubSub,
+      "pull_pipeline",
+      {:pull_pipeline, file_id, event, meta}
+    )
   end
 
   defp rebuild_opts(opts) do

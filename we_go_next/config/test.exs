@@ -41,6 +41,8 @@ config :we_go_next, WeGoNext.Repo,
   hostname: "localhost",
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: 10,
+  # Live readers share the import writer's sandbox connection during real-log replays.
+  queue_target: 5_000,
   # 5 minutes for longer integration tests
   ownership_timeout: 300_000
 
