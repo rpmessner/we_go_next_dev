@@ -300,6 +300,9 @@ defmodule WeGoNextWeb.EncounterLive.Index do
           <.link navigate={~p"/logs"} class="text-sm text-zinc-400 hover:text-zinc-200">
             Logs
           </.link>
+          <.link navigate={~p"/analysis"} class="text-sm text-zinc-400 hover:text-zinc-200">
+            Analysis
+          </.link>
           <.link navigate={~p"/failures"} class="text-sm text-zinc-400 hover:text-zinc-200">
             Failures
           </.link>

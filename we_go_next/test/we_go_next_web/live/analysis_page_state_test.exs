@@ -1,0 +1,61 @@
+defmodule WeGoNextWeb.AnalysisPageStateTest do
+  use ExUnit.Case, async: true
+  alias WeGoNextWeb.AnalysisLive.PageState
+
+  test "the total table matches its reviewed matrix and diagram" do
+    root = Path.expand("../../../../docs/state-machines/analysis-page", __DIR__)
+    assert File.read!(Path.join(root, "implementation-matrix.md")) == PageState.matrix()
+    assert File.read!(Path.join(root, "implementation.mmd")) == PageState.diagram()
+    assert PageState.step(:empty, :unknown, PageState.initial()) == :invalid
+
+    reachable =
+      Enum.reduce(1..length(PageState.states()), MapSet.new([:no_log]), fn _, known ->
+        Enum.reduce(PageState.rows(), known, fn {from, _, _, to, _}, acc ->
+          if MapSet.member?(known, from), do: MapSet.put(acc, to), else: acc
+        end)
+      end)
+
+    assert reachable == MapSet.new(PageState.states())
+  end
+
+  test "random selection, reload and late deltas never mix answers or resurrect a stopped question" do
+    :rand.seed(:exsss, {12, 321, 434})
+
+    questions =
+      for id <- ["one", "two"],
+          state <- ["thinking", "answered", "failed"],
+          do: %{id: id, state: state, answer: if(state == "answered", do: "Answer #{id}")}
+
+    Enum.reduce(1..2000, {:no_log, PageState.initial()}, fn _, {state, ctx} ->
+      if :rand.uniform(2) == 1 do
+        log = Enum.random([nil, :log])
+        question = Enum.random([nil | questions])
+
+        {:ok, next, data, _} =
+          PageState.step(state, :snapshot, %{ctx | input: %{log: log, question: question}})
+
+        if is_nil(log) or is_nil(question), do: assert(data.text == "")
+        if question && question.answer && log, do: assert(data.text == question.answer)
+
+        if ctx.question && question && ctx.question.id != question.id && is_nil(question.answer),
+          do: assert(data.text == "")
+
+        assert next == :no_log == is_nil(log)
+        {next, data}
+      else
+        id = Enum.random(["one", "two"])
+
+        {:ok, next, data, effects} =
+          PageState.step(state, :delta, %{ctx | input: {id, "partial "}})
+
+        if ctx.question == nil or ctx.question.id != id or state != :running do
+          assert data.text == ctx.text
+          assert effects == []
+        end
+
+        assert next == state
+        {next, data}
+      end
+    end)
+  end
+end

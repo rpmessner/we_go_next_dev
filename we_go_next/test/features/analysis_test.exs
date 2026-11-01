@@ -1,0 +1,180 @@
+defmodule WeGoNextWeb.AnalysisFeatureTest do
+  use WeGoNextWeb.FeatureCase, async: false
+  alias WeGoNext.{Analysis, CombatLogFile}
+  alias WeGoNext.Encounters.Encounter
+  alias WeGoNext.Integration.Pages.AnalysisPage
+
+  @question "Why did Kahnu-WyrmrestAccord and Sehrlangerspielername-WyrmrestAccord keep dying to Eternal Venom and Overwhelming Shadowflame Detonation?"
+  @answer "Kahnu-WyrmrestAccord died to Eternal Venom on pull 1 [deaths].\n\nSehrlangerspielername-WyrmrestAccord took repeated hits from Overwhelming Shadowflame Detonation. Check positioning before the next pull [inference].\n\nA deliberately unbroken player name: #{String.duplicate("Longname", 22)}."
+
+  test "browse, ask, stream, reload and inspect dark desktop and narrow states", %{
+    session: browser
+  } do
+    old_key = System.get_env("ANTHROPIC_API_KEY")
+    old_screenshots = Application.get_env(:wallaby, :screenshot_dir)
+    System.put_env("ANTHROPIC_API_KEY", "stub-not-a-secret")
+    Application.put_env(:wallaby, :screenshot_dir, "/tmp/briefs/wgn-analysis-shots")
+
+    Application.put_env(:we_go_next, :analysis_question_options,
+      req_options: [plug: {Req.Test, __MODULE__}]
+    )
+
+    Req.Test.set_req_test_to_shared()
+
+    on_exit(fn ->
+      Application.put_env(:wallaby, :screenshot_dir, old_screenshots)
+      Application.delete_env(:we_go_next, :analysis_question_options)
+
+      if old_key,
+        do: System.put_env("ANTHROPIC_API_KEY", old_key),
+        else: System.delete_env("ANTHROPIC_API_KEY")
+    end)
+
+    browser =
+      browser
+      |> AnalysisPage.desktop()
+      |> AnalysisPage.navigate()
+      |> AnalysisPage.ensure_page_loaded()
+
+    browser |> AnalysisPage.assert_no_log() |> AnalysisPage.screenshot("01_no_log")
+    user = WeGoNext.Accounts.get_or_create_default_user()
+
+    log =
+      Repo.insert!(%CombatLogFile{
+        user_id: user.id,
+        file_path: "/WoWCombatLog-090626_190000.txt",
+        last_parsed_at: ~U[2026-09-06 23:00:00Z]
+      })
+
+    pull =
+      Repo.insert!(%Encounter{
+        combat_log_file_id: log.id,
+        wow_encounter_id: "3176",
+        name: "The Twin Fangs of the Devouring Abyss",
+        difficulty_id: 15,
+        group_size: 20,
+        start_time: ~U[2026-09-06 23:00:00.000000Z],
+        success: false,
+        fight_time_ms: 180_000,
+        start_byte: 0,
+        end_byte: 100
+      })
+
+    browser
+    |> AnalysisPage.navigate(%{log: "missing"})
+    |> AnalysisPage.assert_no_log()
+    |> AnalysisPage.screenshot("01b_unavailable_log")
+
+    browser = browser |> AnalysisPage.navigate(%{log: log.id}) |> AnalysisPage.assert_empty()
+    AnalysisPage.screenshot(browser, "02_empty_tree")
+    owner = self()
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      send(owner, {:model_waiting, self()})
+
+      receive do
+        :finish ->
+          events = [
+            %{"type" => "message_start", "message" => %{"usage" => %{"input_tokens" => 10}}},
+            %{
+              "type" => "content_block_start",
+              "index" => 0,
+              "content_block" => %{"type" => "text", "text" => ""}
+            },
+            %{
+              "type" => "content_block_delta",
+              "index" => 0,
+              "delta" => %{"type" => "text_delta", "text" => @answer}
+            },
+            %{
+              "type" => "message_delta",
+              "delta" => %{"stop_reason" => "end_turn"},
+              "usage" => %{"output_tokens" => 10}
+            },
+            %{"type" => "message_stop"}
+          ]
+
+          Plug.Conn.send_resp(
+            conn,
+            200,
+            Enum.map_join(events, "", &("data: " <> Jason.encode!(&1) <> "\n\n"))
+          )
+      end
+    end)
+
+    browser = browser |> AnalysisPage.ask(@question) |> AnalysisPage.assert_running()
+    assert_receive {:model_waiting, worker}, 5000
+    AnalysisPage.screenshot(browser, "03_running")
+    [question] = Repo.all(Analysis.Question)
+
+    Phoenix.PubSub.broadcast(
+      WeGoNext.PubSub,
+      Analysis.QuestionRunner.topic(question.id),
+      {:analysis_question, question.id,
+       {:text_delta, "The first evidence is arriving: Kahnu-WyrmrestAccord…"}}
+    )
+
+    browser
+    |> AnalysisPage.assert_answer("The first evidence is arriving")
+    |> AnalysisPage.screenshot("04_streaming")
+
+    send(worker, :finish)
+    browser = browser |> AnalysisPage.assert_answer(@answer)
+    browser |> AnalysisPage.assert_no_overflow() |> AnalysisPage.screenshot("05_answered")
+
+    browser =
+      browser
+      |> AnalysisPage.navigate(%{log: log.id, question: question.id})
+      |> AnalysisPage.assert_answer(@answer)
+
+    AnalysisPage.screenshot(browser, "06_reloaded")
+    browser = browser |> AnalysisPage.mobile() |> AnalysisPage.assert_no_overflow()
+    AnalysisPage.screenshot(browser, "07_narrow_tree")
+    browser |> AnalysisPage.focus_answer() |> AnalysisPage.screenshot("07b_narrow_answer")
+
+    stopped =
+      Repo.insert!(%Analysis.Question{
+        session_id: question.session_id,
+        scope: question.scope,
+        text: "Why did the request stop?",
+        model: question.model,
+        state: "failed",
+        error: "Messages API HTTP 429"
+      })
+
+    browser
+    |> AnalysisPage.desktop()
+    |> AnalysisPage.navigate(%{log: log.id, question: stopped.id})
+    |> AnalysisPage.assert_stopped()
+    |> AnalysisPage.screenshot("08_stopped")
+
+    boss_scope = %{"log" => log.id, "boss" => pull.name}
+
+    Repo.insert!(%Analysis.Question{
+      session_id: question.session_id,
+      scope: boss_scope,
+      text: "Which mistakes repeated on this encounter?",
+      model: question.model,
+      state: "answered",
+      answer: "Encounter-wide answer [inference]."
+    })
+
+    pull_question =
+      Repo.insert!(%Analysis.Question{
+        session_id: question.session_id,
+        scope: Map.put(boss_scope, "pull_number", 1),
+        text: "What killed us on this pull?",
+        model: question.model,
+        state: "answered",
+        answer: "Eternal Venom killed Kahnu-WyrmrestAccord on pull 1 [deaths]."
+      })
+
+    browser
+    |> AnalysisPage.navigate(%{log: log.id, question: pull_question.id})
+    |> AnalysisPage.assert_answer("Eternal Venom killed Kahnu-WyrmrestAccord")
+    |> AnalysisPage.assert_no_overflow()
+    |> AnalysisPage.screenshot("09_scoped_tree")
+
+    Req.Test.verify!()
+  end
+end
