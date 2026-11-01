@@ -39,3 +39,7 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   debug_heex_annotations: true,
   debug_attributes: true
+
+# Operator-approved whole-question token cap for Codex/Astra questions
+# (2026-11-01); ANALYSIS_CODEX_TOKEN_BUDGET overrides it at runtime.
+config :we_go_next, analysis_codex_token_budget: 300_000
