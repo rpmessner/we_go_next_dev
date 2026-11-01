@@ -530,6 +530,184 @@ defmodule WeGoNext.Analysis.QuestionRunnerTest do
     end
   end
 
+  test "pre-accounting API transcripts still count toward night spend", %{scope: scope} do
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
+
+    question =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        model: session.model,
+        text: "Legacy",
+        state: "answered",
+        lifecycle: %{turns: 1}
+      })
+
+    Repo.insert!(%Message{
+      session_id: session.id,
+      question_id: question.id,
+      role: "assistant",
+      content: [],
+      usage: %{"input_tokens" => 1_250_000}
+    })
+
+    assert %{session: 5_000_000, night: 5_000_000} = Analysis.Budget.summary(session)
+  end
+
+  test "session and night admission caps include other questions but exclude unknown Codex cost",
+       %{scope: scope} do
+    {:ok, session} = Analysis.start_session(%{"log" => to_string(scope["log"])})
+
+    stored =
+      Repo.insert!(%Analysis.Question{
+        session_id: session.id,
+        model: session.model,
+        text: "Earlier",
+        state: "answered",
+        lifecycle: %{spend_microusd: 5_000_000}
+      })
+
+    {question, _} = ask(scope, session_id: session.id)
+    await_state(question.id, :limit_hit)
+    assert Analysis.get_question(question.id).lifecycle["limit_reason"] == "session_spend"
+    assert Analysis.get_question(question.id).lifecycle["requests"] == 0
+
+    stored |> Ecto.Changeset.change(lifecycle: %{spend_microusd: 50_000_000}) |> Repo.update!()
+    {night_question, _} = ask(scope)
+    await_state(night_question.id, :limit_hit)
+    assert Analysis.get_question(night_question.id).lifecycle["limit_reason"] == "night_spend"
+    assert :ok = Analysis.question_event(night_question.id, :continue)
+    assert Analysis.get_question(night_question.id).state == "limit_hit"
+    refute Analysis.get_question(night_question.id).lifecycle["raised"]
+
+    stored
+    |> Ecto.Changeset.change(
+      model: "gpt-6-astra",
+      lifecycle: %{regime: "question", spend_microusd: nil}
+    )
+    |> Repo.update!()
+
+    assert %{night: 0, session: 0, excluded: 1} = Analysis.Budget.summary(session)
+
+    stored
+    |> Ecto.Changeset.change(
+      model: "retired-subscription-model",
+      lifecycle: %{regime: "question"}
+    )
+    |> Repo.update!()
+
+    assert %{night: 0, session: 0, excluded: 1} = Analysis.Budget.summary(session)
+  end
+
+  test "Retry clears the obsolete error while the replacement request is running", %{scope: scope} do
+    old = Application.get_env(:we_go_next, :analysis_models)
+
+    Application.put_env(:we_go_next, :analysis_models, %{
+      "claude-opus-5-5" => WeGoNext.Support.LimitsProvider
+    })
+
+    on_exit(fn ->
+      if old,
+        do: Application.put_env(:we_go_next, :analysis_models, old),
+        else: Application.delete_env(:we_go_next, :analysis_models)
+    end)
+
+    {question, _} = ask(scope, test_owner: self())
+    assert_receive {:limits_request, worker}, 1000
+    send(worker, :fail)
+    await_state(question.id, :failed)
+    assert Analysis.get_question(question.id).error == "Stubbed API error"
+    assert :ok = Analysis.question_event(question.id, :retry, test_owner: self())
+    assert_receive {:limits_request, replacement}, 1000
+    running = Analysis.get_question(question.id)
+    send(replacement, :finish)
+    await_state(question.id, :answered)
+    assert running.error == nil
+  end
+
+  test "Cancel preserves partial prose and charged usage for reload", %{scope: scope} do
+    old = Application.get_env(:we_go_next, :analysis_models)
+
+    Application.put_env(:we_go_next, :analysis_models, %{
+      "claude-opus-5-5" => WeGoNext.Support.LimitsProvider
+    })
+
+    on_exit(fn ->
+      if old,
+        do: Application.put_env(:we_go_next, :analysis_models, old),
+        else: Application.delete_env(:we_go_next, :analysis_models)
+    end)
+
+    {question, _} = ask(scope, test_owner: self())
+    assert_receive {:limits_request, _}, 1000
+    assert :ok = Analysis.question_event(question.id, :cancel)
+    await_state(question.id, :cancelled)
+    question = Analysis.get_question(question.id)
+    assert question.answer == "Partial finding [inference]."
+    assert question.lifecycle["spend_microusd"] == 40
+  end
+
+  test "failed HTTP attempts consume the request cap without automatic retries", %{scope: scope} do
+    Req.Test.expect(__MODULE__, 2, &Plug.Conn.send_resp(&1, 429, "stub"))
+    {question, _} = ask(scope, cap: 2, raised_cap: 4)
+    await_state(question.id, :failed)
+
+    for expected <- [:failed, :limit_hit] do
+      assert :ok =
+               Analysis.question_event(question.id, :retry,
+                 req_options: [plug: {Req.Test, __MODULE__}]
+               )
+
+      await_state(question.id, expected)
+    end
+
+    stopped = Analysis.get_question(question.id)
+    assert stopped.lifecycle["requests"] == 2
+    assert stopped.lifecycle["limit_reason"] == "requests"
+    Req.Test.verify!()
+  end
+
+  test "reported API spend stops at the session cap and Continue preserves spend", %{scope: scope} do
+    Req.Test.expect(__MODULE__, fn conn ->
+      events = [
+        %{"type" => "message_start", "message" => %{"usage" => %{"input_tokens" => 1_250_000}}},
+        %{"type" => "message_stop"}
+      ]
+
+      Plug.Conn.send_resp(
+        conn,
+        200,
+        Enum.map_join(events, "", &("data: " <> Jason.encode!(&1) <> "\n\n"))
+      )
+    end)
+
+    {question, _} = ask(scope)
+    await_state(question.id, :limit_hit)
+    stopped = Analysis.get_question(question.id)
+    assert stopped.lifecycle["spend_microusd"] == 5_000_000
+    assert stopped.lifecycle["limit_reason"] == "session_spend"
+    assert stopped.lifecycle["requests"] == 1
+    refute stopped.lifecycle["timer"]
+
+    Req.Test.expect(
+      __MODULE__,
+      &respond(&1, [%{"type" => "text", "text" => "Continued answer"}], "end_turn")
+    )
+
+    assert :ok =
+             Analysis.question_event(question.id, :continue,
+               req_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    await_state(question.id, :answered)
+    continued = Analysis.get_question(question.id)
+    assert continued.lifecycle["spend_microusd"] == 5_000_288
+    assert continued.lifecycle["spend_cap_microusd"] == 10_000_000
+    assert continued.lifecycle["requests"] == 2
+    assert continued.lifecycle["raised"]
+    assert continued.answer == "Continued answer"
+    Req.Test.verify!()
+  end
+
   defp ask(scope, opts \\ []) do
     {:ok, question, pid} =
       Analysis.ask(

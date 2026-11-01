@@ -1,0 +1,3 @@
+export const title = "Reported API budget admission";
+export const state = (v: any) => v.phase === "active" ? (v.answerOnly ? "Answer-only request" : "Request running") : ({thinking: "Check remaining budget", limit_hit: "Stopped at a cap", failed: "API failed", answered: "Answer kept"}[v.phase]);
+export const step = (action: string) => ({AdmitRequest: "start a request [all caps have room]", StopAtCap: "stop [a cap reached]", ReportUsage: "provider reports cumulative usage", ToolResponse: "Tool requested [not the last request]", ApiError: "request fails", Answer: "answer finishes", Retry: "you Retry [same remaining budget]", Continue: "you Continue once [night has room]", OtherApiQuestionSpends: null, Done: null}[action]);

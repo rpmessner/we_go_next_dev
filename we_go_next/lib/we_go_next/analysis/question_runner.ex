@@ -3,7 +3,17 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   @behaviour :gen_statem
   import Ecto.Query
   alias WeGoNext.Analysis
-  alias WeGoNext.Analysis.{Message, Provider, Question, QuestionLifecycle, Startup, ToolLease}
+
+  alias WeGoNext.Analysis.{
+    Budget,
+    Message,
+    Provider,
+    Question,
+    QuestionLifecycle,
+    Startup,
+    ToolLease
+  }
+
   alias WeGoNext.Repo
 
   def child_spec(args),
@@ -198,6 +208,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     data = %{
       lease: nil,
       run_token_base: 0,
+      run_spend_base: 0,
       question: question,
       session: session,
       ctx:
@@ -210,12 +221,26 @@ defmodule WeGoNext.Analysis.QuestionRunner do
       pending: nil,
       stream_token: nil,
       answer: question.answer,
+      partial: "",
       error: question.error,
       system:
         Startup.instructions(session) <>
           "\nThis in-app Analysis session is already started. Do not call start_session. " <>
           "Begin with session_context using the Analysis session id above.\n"
     }
+
+    data =
+      if data.ctx.regime == :request do
+        ctx = %{
+          data.ctx
+          | spend_microusd: Budget.question_spend(question),
+            requests: Map.get(question.lifecycle, "requests", data.ctx.model_calls)
+        }
+
+        %{data | ctx: ctx}
+      else
+        data
+      end
 
     if question.state == "draft" do
       append(data, "user", [
@@ -369,6 +394,18 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     end
   end
 
+  defp stream({:usage, usage}, state, %{ctx: %{regime: :request}} = data) do
+    {data, reason} = record_usage(data, usage)
+    broadcast(data, {:usage, usage})
+
+    if reason do
+      {next, data, actions} = transition(state, :budget_exceeded, data)
+      {:next_state, next, data, actions}
+    else
+      {:keep_state, data}
+    end
+  end
+
   defp stream({:codex_tool, item}, state, data) do
     id = item["id"]
 
@@ -394,6 +431,12 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     {:next_state, next, data, actions}
   end
 
+  defp stream({:text_delta, text} = delta, _state, data) do
+    broadcast(data, delta)
+    partial = data.partial <> text
+    {:keep_state, %{data | partial: partial, answer: partial}}
+  end
+
   defp stream(delta, _state, data) do
     broadcast(data, delta)
     :keep_state_and_data
@@ -403,23 +446,16 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     append(data, "assistant", response["content"], response)
     broadcast(data, {:usage, response["usage"] || %{}})
 
-    case response["stop_reason"] do
-      "tool_use" ->
-        calls = Enum.filter(response["content"], &(&1["type"] == "tool_use"))
-        start_tools(calls, state, data)
+    {data, reason} =
+      if data.ctx.regime == :request,
+        do: record_usage(data, response["usage"] || %{}),
+        else: {data, nil}
 
-      "end_turn" ->
-        answer =
-          response["content"]
-          |> Enum.filter(&(&1["type"] == "text"))
-          |> Enum.map_join("\n", & &1["text"])
-
-        data = %{data | answer: answer, error: nil}
-        {next, data, actions} = transition(state, :answer_started, data)
-        {:next_state, next, data, actions ++ [{:next_event, :internal, :answer_done}]}
-
-      _ ->
-        fail(state, data, "Messages API did not finish an answer or request Tools")
+    if reason do
+      {next, data, actions} = transition(state, :budget_exceeded, data)
+      {:next_state, next, data, actions}
+    else
+      complete_response(response, state, data)
     end
   end
 
@@ -452,6 +488,27 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     data = %{data | answer: answer}
     {next, data, actions} = transition(state, :computed, data)
     {:next_state, next, data, actions}
+  end
+
+  defp complete_response(response, state, data) do
+    case response["stop_reason"] do
+      "tool_use" ->
+        calls = Enum.filter(response["content"], &(&1["type"] == "tool_use"))
+        start_tools(calls, state, data)
+
+      "end_turn" ->
+        answer =
+          response["content"]
+          |> Enum.filter(&(&1["type"] == "text"))
+          |> Enum.map_join("\n", & &1["text"])
+
+        data = %{data | answer: answer, error: nil}
+        {next, data, actions} = transition(state, :answer_started, data)
+        {:next_state, next, data, actions ++ [{:next_event, :internal, :answer_done}]}
+
+      _ ->
+        fail(state, data, "Messages API did not finish an answer or request Tools")
+    end
   end
 
   defp start_tools([%{"id" => id, "name" => name, "input" => input}] = calls, state, data)
@@ -518,6 +575,8 @@ defmodule WeGoNext.Analysis.QuestionRunner do
     {next, data, actions ++ [{:next_event, :internal, :stop_if_terminal}]}
   end
 
+  defp effect(:clear_error, {data, actions}), do: {%{data | error: nil}, actions}
+
   defp effect(:arm_timer, {data, actions}),
     do:
       {data,
@@ -539,19 +598,25 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   end
 
   defp effect(:request_model, {data, actions}) do
+    budget = Budget.summary(data.session)
+    reason = Budget.reason(data.ctx, budget.session, budget.night)
+
     exhausted =
       if data.ctx.regime == :question,
         do: data.ctx.token_used >= data.ctx.cap,
         else: data.ctx.turns >= data.ctx.cap
 
-    if exhausted do
-      event = if data.ctx.regime == :question, do: :budget_exceeded, else: :over_limit
-      {data, actions ++ [{:next_event, :internal, event}]}
+    if exhausted or reason do
+      reason = reason || if(data.ctx.regime == :question, do: "tokens", else: "requests")
+      data = %{data | ctx: %{data.ctx | limit_reason: reason}}
+      {data, actions ++ [{:next_event, :internal, :budget_exceeded}]}
     else
+      {_, data, admission_actions} = transition(:thinking, :request_started, data)
+      actions = actions ++ admission_actions
       messages = messages(data.question.id)
       owner = self()
       token = make_ref()
-      opts = Keyword.put(data.opts, :answer_only, data.ctx.turns + 1 >= data.ctx.cap)
+      opts = Keyword.put(data.opts, :answer_only, data.ctx.requests >= data.ctx.cap)
 
       opts =
         if data.ctx.regime == :question do
@@ -579,7 +644,15 @@ defmodule WeGoNext.Analysis.QuestionRunner do
         end)
 
       # Stream tags are unique per request; late deltas cannot leak into Retry.
-      data = %{data | task: task, pending: :model, run_token_base: data.ctx.token_used}
+      data = %{
+        data
+        | task: task,
+          pending: :model,
+          partial: "",
+          run_token_base: data.ctx.token_used,
+          run_spend_base: data.ctx.spend_microusd || 0
+      }
+
       {Map.put(data, :stream_token, token), actions}
     end
   end
@@ -625,6 +698,19 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   end
 
   defp effect(_, acc), do: acc
+
+  defp record_usage(data, usage) do
+    spent = max(data.ctx.spend_microusd || 0, data.run_spend_base + Budget.cost(usage))
+    ctx = %{data.ctx | spend_microusd: spent, usage: usage}
+
+    question =
+      data.question |> Ecto.Changeset.change(lifecycle: ctx) |> Repo.update!(mode: :savepoint)
+
+    budget = Budget.summary(data.session)
+    reason = Budget.reason(%{ctx | requests: 0}, budget.session, budget.night)
+    ctx = %{ctx | limit_reason: reason || ctx.limit_reason}
+    {%{data | question: question, ctx: ctx}, reason}
+  end
 
   defp append(data, role, content, response \\ %{}) do
     Repo.insert!(

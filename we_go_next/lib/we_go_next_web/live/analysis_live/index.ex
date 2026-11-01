@@ -5,6 +5,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   alias WeGoNext.Analysis.{AnswerReview, BuiltInQuestions, Page}
   import WeGoNextWeb.AnalysisLive.AnswerComponents
   alias WeGoNextWeb.AnalysisLive.PageState
+  import WeGoNextWeb.AnalysisLive.QuestionControls, only: [controls: 1]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -104,6 +105,22 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
       true ->
         ask(socket, scope.scope, text, params["model"])
+    end
+  end
+
+  def handle_event("question_control", %{"action" => action}, socket)
+      when action in ~w(cancel continue retry) do
+    question = socket.assigns.page.question
+    event = Map.fetch!(%{"cancel" => :cancel, "continue" => :continue, "retry" => :retry}, action)
+    opts = Application.get_env(:we_go_next, :analysis_question_options, [])
+
+    if question do
+      case Analysis.question_event(question.id, event, opts) do
+        :ok -> {:noreply, project(socket, socket.assigns.log, Analysis.get_question(question.id))}
+        {:error, reason} -> {:noreply, put_flash(socket, :error, reason)}
+      end
+    else
+      {:noreply, socket}
     end
   end
 
@@ -356,6 +373,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
             <span>{count_label(length(@review.calls), "evidence check")}</span>
             <span>{if @page.question.lifecycle["kind"] == "builtin", do: "Built-in · no model", else: @page.question.model}</span>
           </div>
+          <.controls question={@page.question} />
           <p :if={@page.question.error} role="alert" class="mt-4 break-words rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">{@page.question.error}</p>
           <.answer_details page={@page} review={@review} page_state={@page_state} verdict_message={@verdict_message} log={@log} />
           <button :if={@page_state == :answered} id="ask-follow-up" type="button" phx-click="follow_up" class="mt-5 rounded-lg border border-zinc-600 px-4 py-2 text-sm text-blue-400 hover:bg-zinc-700">Ask a follow-up</button>
