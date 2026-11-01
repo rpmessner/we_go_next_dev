@@ -127,7 +127,11 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
     assert result["data"]["instructions"] =~ "[Sszorak pull 4, 2:31, deaths]"
     assert session.combat_log_file_id == log.id
     assert session.boss == "Sszorak"
-    assert [%{"id" => "between-pulls"}] = session.loaded_playbooks
+    assert result["data"]["instructions"] =~ "# Mechanic discovery"
+
+    assert [%{"id" => "between-pulls"}, %{"id" => "mechanic-discovery"}] =
+             session.loaded_playbooks
+
     call = Repo.one!(ToolCall)
     assert call.session_id == session.id
     assert call.tool == "start_session"
