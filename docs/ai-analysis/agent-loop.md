@@ -20,7 +20,7 @@ WeGoNext.Analysis.question_event(question.id, :retry)
 
 `log` accepts an imported log id or a unique filename fragment, as in the existing Analysis startup. `boss` is optional. Additional scope fields describe the selected pull to the model; Tools remain pinned to the session's resolved log. Tool arguments cannot select another Analysis session.
 
-The default model is `claude-opus-5-5`. `Analysis.models/0` returns the configured list. `:we_go_next, :analysis_models` is a map of model ids to modules implementing `Analysis.Provider`; its default is `%{"claude-opus-5-5" => WeGoNext.Analysis.Anthropic}`. Unknown models are rejected before a new session is created. Set `model:` when starting an Analysis session. Pass `session_id:` to ask another question in that session; its model must match. Each question currently has its own message history. Follow-up context belongs to we-cqa.5.
+The default model is `claude-opus-5-5`. `Analysis.models/0` returns the configured list. `:we_go_next, :analysis_models` is a map of model ids to modules implementing `Analysis.Provider`; its default maps `claude-opus-5-5` to `Analysis.Anthropic` and `gpt-6-astra` to `Analysis.Codex`. Unknown models are rejected before a new session is created. Set `model:` when starting an Analysis session. Pass `session_id:` to ask another question in that session; its model must match. Each question currently has its own message history. Follow-up context belongs to we-cqa.5.
 
 `subscribe: true` subscribes before the process starts, avoiding a lost first event. Alternatively, call `Analysis.subscribe_question/1`. Phoenix.PubSub broadcasts on `analysis_question:QUESTION_UUID`:
 
@@ -96,11 +96,11 @@ No paid API call was made during implementation.
 
 ## Codex subscription probe (we-cqa.10)
 
-**Status: probe complete; production Codex adapter blocked on lifecycle policy.**
-The subscription route uses the official CLI, not `CHATGPT_API_KEY`, copied OAuth
-credentials, or direct calls to the private ChatGPT backend. No live subscription
-question was run in this build. Codex is deliberately absent from `Analysis.models/0`
-until the contract below is resolved. Do not configure it as an Anthropic model.
+**Status: adapter and question-bound lease implemented; live Q1 remains coordinator-only.**
+The operator approved whole-question limits on 2026-11-01. The subscription route
+uses official Codex app-server, not platform keys, copied OAuth credentials, or
+direct calls to the private ChatGPT backend. `gpt-6-astra` resolves only to the
+Codex adapter. No live subscription question was run in this build.
 
 ### Evidence and reproduction
 
@@ -148,61 +148,92 @@ not zero. The expected fallback-metadata warning is for the synthetic model id.
 | Retry/Continue | CLI can resume a thread, but owns internal retries/history | Explicit lifecycle Retry must not silently replay paid work. Probe first encountered automatic stream reconnects; local stub provider retries were set to zero |
 | Caching hints | CLI owns its prompt/cache policy | Anthropic's one-hour cache hints cannot be promised for Codex |
 
-### Decision required before activation
+### Implemented limit regimes
 
-The present machine charges individual model requests and executes one Tool itself.
-Codex executes MCP Tools and subsequent model requests **inside** `turn/start`.
-Its stable notifications do not provide synchronous admission control. Treating
-one whole Codex run as a single `Provider.request/5` would bypass the budget and
-Tool-lifecycle invariants even if the final answer looked correct.
+Claude retains the existing request table: 40 successful requests, one Tool at a
+time, final request answer-only, ten-minute timer, and Continue once to 80.
 
-Choose one before continuing implementation:
+Codex owns the internal model/Tool loop inside one app-server turn. The runner
+uses `regime: :question`: a ten-minute wall deadline and cumulative **reported**
+`totalTokens`, including input and output (cached/reasoning counts are subsets).
+Set an operator-approved positive `ANALYSIS_CODEX_TOKEN_BUDGET`; there is no invented
+default. Missing configuration rejects the question. Token notifications can lag
+upstream work: stop at the first reported crossing, not a promise of zero token
+overshoot. The final answer is not accepted after a crossing. Usage snapshots
+persist the cumulative count; Retry retains it, and Continue doubles the original
+cap once. Retry/Continue re-arm the wall timer, as in the existing lifecycle.
+Codex internal reconnect/retry policy belongs to the CLI and stays within that
+question deadline; it is not a Claude-style per-request cap.
 
-1. **Provider-specific limits:** approve a Codex whole-question lifecycle with
-   wall-time cancellation, token/quota reporting, unknown/estimated cost and a
-   server-side scoped Tool-call budget. This changes the product's request-cap,
-   Continue and outstanding-Tool semantics; model and test that table first.
-2. **Keep exact lifecycle semantics:** investigate a mediated admission-control
-   transport (for example the experimental dynamic-Tool request/response protocol
-   plus an MCP gateway). This is not yet proven to expose/enforce every upstream
-   request, and must not be sold as equivalent without a probe. It also differs
-   from direct CLI MCP configuration.
+Cost is stored as `cost_usd: null, cost_kind: unknown` and displayed as **Cost
+unknown**, never zero or API-price spend. The CLI owns caching. The completed
+agent-message item supplies the final answer; provisional deltas are progress,
+not a successful answer on their own.
 
-The existing MCP endpoint accepts session ids supplied by the caller and has no
-question-bound lease/cap. A direct CLI connection therefore does not enforce the
-runner's scope or cancellation boundary. No production adapter is activated and
-no lifecycle table/TLA+ model is changed in this phase. The five existing lifecycle
-properties still test the Anthropic runner, **not a Codex-backed runner**.
+Each CLI attempt receives a random, memory-only `/analysis/mcp/:lease` capability.
+Admission checks the live runner, deadline, and exact Analysis session. Caller
+session substitutions, batch requests, prompts, `start_session`, and
+`record_verdict` are denied. Cancel, token crossing, timeout, errors, and completion
+revoke the lease; owner death fails closed. Already-admitted reads may finish and
+are audited by `Analysis.call_tool/2`; revocation prevents new admissions, not
+rollback of a read already executing. Tool completions also enter the question
+transcript. No medallion write path is added.
+
+Cancellation first revokes Tools, then asks the bridge to send `turn/interrupt`.
+It waits up to two seconds for terminal acknowledgement, then terminates its
+owned process group. The supervised task has a five-second shutdown backstop.
+The lifetime pipe and `bwrap --die-with-parent` also stop local work on owner loss.
+No remote token refund is promised.
+
+### Config isolation and dependencies
+
+Requires Python 3, the official `codex` CLI, and Linux `bwrap` with user namespaces.
+Codex alone reads and refreshes its existing sign-in. Platform-key environment
+variables are removed from the child environment; no application code reads or
+copies credentials.
+
+**Offline-reproduced gotcha:** both CLI and thread-level `mcp_servers` overrides
+merge inherited entries. App-server has no `--ignore-user-config` flag. The bridge
+therefore masks user/system `config.toml` with an empty file inside a private mount
+namespace, without changing the host file or touching sign-in storage. A planted
+unscoped MCP command must never start in adapter tests. Missing isolation fails
+closed; there is no unscoped fallback. A temporary working directory and zero
+project-document budget avoid loading repository instructions. Shell, plugins,
+apps, web search and delegation are disabled/restricted. Astra exposes deferred
+MCP Tools through its CLI-owned JavaScript orchestrator; the local stub covers
+that `additional_tools`/custom-call wire shape as well as ordinary function calls.
 
 ### Coordinator-only live Q1 commands
 
-Anthropic, from `we_go_next/`, after supplying its API key and applying migrations:
+Run from `we_go_next/`. Apply existing migrations only with coordinator approval;
+this adapter adds no migration and needs no reimport or rebuild. Start the app's
+HTTP endpoint in the **same BEAM** as `wgn.ask`, so its memory-only lease is visible.
+Do not point a separate `mix wgn.ask` VM at an already running app's lease server.
+Choose a free localhost port (4042 below) for the live command.
+
+Run `mix ecto.migrate` if existing migrations are pending. The single-VM commands
+below set `server: true` before invoking the normal task and exit after its answer. Supply `ANTHROPIC_API_KEY` through the existing runtime environment for
+Claude. For Codex, sign in with official `codex login` beforehand if needed; never
+supply a platform API key.
 
 ```sh
-mix wgn.ask --log Archive-WoWCombatLog-090626_103607.txt --boss Sszorak --pull 5 --model claude-opus-5-5
+# Claude Q1 (paid API). This starts and stops its own localhost endpoint.
+elixir -S mix run --no-start -e '
+  cfg = Application.fetch_env!(:we_go_next, WeGoNextWeb.Endpoint)
+  Application.put_env(:we_go_next, WeGoNextWeb.Endpoint, Keyword.merge(cfg, server: true, http: [ip: {127,0,0,1}, port: 4042]))
+  Mix.Task.run("wgn.ask", ["--log", "Archive-WoWCombatLog-090626_103607.txt", "--boss", "Sszorak", "--pull", "5", "--model", "claude-opus-5-5"])'
+
+# Codex Q1 (subscription). Set this variable to the operator-approved cap first.
+: "${ANALYSIS_CODEX_TOKEN_BUDGET:?Set the approved positive question token cap}"
+export ANALYSIS_CODEX_TOKEN_BUDGET
+env -u OPENAI_API_KEY -u CHATGPT_API_KEY elixir -S mix run --no-start -e '
+  cfg = Application.fetch_env!(:we_go_next, WeGoNextWeb.Endpoint)
+  Application.put_env(:we_go_next, WeGoNextWeb.Endpoint, Keyword.merge(cfg, server: true, http: [ip: {127,0,0,1}, port: 4042]))
+  Mix.Task.run("wgn.ask", ["--log", "Archive-WoWCombatLog-090626_103607.txt", "--boss", "Sszorak", "--pull", "5", "--model", "gpt-6-astra"])'
 ```
 
-There is no working in-app Codex command until the decision above is implemented.
-If the coordinator explicitly approves a **standalone, non-equivalent** CLI Q1
-probe, run against an already running app's existing MCP endpoint (replace 4000
-only if the app uses a different port):
-
-```sh
-env -u OPENAI_API_KEY -u CHATGPT_API_KEY timeout --signal=INT --kill-after=10s 600s codex exec --json --ephemeral \
-  --ignore-rules --sandbox read-only --model gpt-6-astra \
-  --disable plugins --disable shell_tool --disable multi_agent --disable multi_agent_v2 --disable apps \
-  -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -c 'web_search="disabled"' \
-  -c 'mcp_servers.analysis.url="http://127.0.0.1:4000/analysis/mcp"' \
-  -c 'mcp_servers.analysis.default_tools_approval_mode="approve"' \
-  'Use only the analysis MCP Tools. Start an Analysis session for log Archive-WoWCombatLog-090626_103607.txt and boss Sszorak. Read session_context and use its analyst instructions and Playbooks. Why did Sszorak pull 5 wipe: what was the first thing that went wrong? Cite every factual claim. Print the Analysis session id.' \
-  > /tmp/wgn-codex-q1.jsonl
-```
-
-This command uses Codex's existing sign-in; it never reads auth files in our app.
-The CLI model id `gpt-6-astra` is advertised in the installed CLI's model metadata;
-availability on the operator's account is unverified. The standalone command is
-not request-capped, does not create QuestionRunner messages, may inherit other
-configured MCP servers, and is **not** evidence that we-cqa.10 acceptance is met.
-Record its emitted tokens and `cost: unknown` unless the official CLI supplies an
-explicit estimate; retain the distinction between estimate and billed spend.
-Leave both live Q1 runs and their new cost rows to the coordinator.
+Export each printed session id with `mix wgn.export_analysis --session UUID
+--output /tmp/PROVIDER-q1.jsonl`. Record Claude's measured usage/cost and Codex's
+measured usage plus **cost unknown** here after the live runs. Account availability,
+answer accuracy, and live spend remain unverified; stub token counts are not Q1
+measurements.

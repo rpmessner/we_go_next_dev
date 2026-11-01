@@ -1,26 +1,65 @@
 # Question runner
 
-`QuestionLifecycle.tla` extends the original question lifecycle with a runner that is up, down, or lost. The old `docs/ai-analysis/statecharts/question-lifecycle/` model/chart paths are compatibility symlinks here. The generated implementation matrix stays beside the lifecycle documentation.
+`QuestionLifecycle.tla` models the question and its runner (up, down, or lost).
+`Regime` selects Claude's per-request limits or Codex's whole-question limits.
+The old `docs/ai-analysis/statecharts/question-lifecycle/` model/chart paths are
+compatibility symlinks here. The generated table matrix and diagram stay there.
 
-- Terminal runners stop only after an outstanding Tool result is appended.
-- Retry, Continue, and verdict events restart from the stored snapshot, without adding another initial user message.
-- Boot recovery changes interrupted thinking/calling_tool/writing questions to failed. Retry is explicit; boot never calls the model.
-- Recovery records an interrupted Tool as an error with unknown outcome, unless its result is already present. Cancelled/limited questions keep their state.
+## Regimes
 
-[TLC report](tlc-report.md): 271 states, 669 steps; all six invariants and NoDeadlock hold. [Chart](chart.mmd), [SVG](chart.svg). The view hides only Done stutters; same-label steps are also omitted from the drawing.
+- **Claude:** the existing five properties are unchanged. Budget counts completed
+  requests; one Tool may be outstanding. Its result is recorded even after Cancel
+  or timeout. The last request is answer-only. Continue waits for that result.
+- **Codex:** budget counts reported question tokens. A crossing atomically stops
+  the abstract run and closes its Tool lease. Cancellation closes access too.
+  Tool reads are scoped to the question's Analysis session. CLI-owned Tool
+  completions are recorded independently of model-request counting. Cost is
+  unknown, not zero or API-price spend.
+- Both retain the ten-minute timer, one Continue, explicit Retry, and durable
+  verdicts. Retry/Continue re-arm the timer. Recovery never starts paid work;
+  it fails an interrupted question and closes its lease. Terminal runners stop
+  when no locally owned Tool is outstanding.
 
-The model abstracts database writes as atomic and counts completed model turns, not failed HTTP attempts or dollars. It does not model provider bodies, stream deltas, built-in computation crashes, database outages, or simultaneous commands. Integration tests inject failed writes and verify transaction rollback. Property tests check the lifecycle rules, snapshot round trips, and recovery without paid effects.
+## Verification
 
-Use `Registry.whereis_name/1` for runner discovery. `Registry.lookup/2` can return a dead pid until the Registry partition handles its exit. A deterministic test holds that cleanup and verifies on-demand restart.
+[TLC, Claude](tlc-report.md) and [TLC, Codex](codex-tlc-report.md) check the original
+five invariants, stopped-runner quiescence, `CancelStopsToolAccess`,
+`BudgetExceededStopsRun`, `NoFabricatedCost`, and deadlock freedom. The Codex graph
+exceeds the renderer's 500-state chart budget; TLC still checks every invariant.
+The [chart](chart.mmd) depicts the Claude graph. The SVG is the earlier Claude
+rendering; use Mermaid/table artifacts for the current source.
 
-Regenerate from the repo root, using a fresh output directory:
+Seeded ExUnit traces check both regimes after every prefix, including snapshot
+round trips. Real official Codex app-server tests use only the probe's local HTTP
+stubs with empty test homes. Integration/browser tests exercise the actual leased
+MCP endpoint, Tool audit, transcript, token crossing, cancellation, timeout,
+owner loss, and unknown-cost display. No live question is part of the tests.
+
+The model abstracts DB writes as atomic, token crossings as a saturated count,
+and cost as a classification, not an invoice. Reported tokens can overshoot a
+real cap before the CLI reports them; the runtime stops at the first report.
+The model does not prove upstream admission control, network cancellation/refunds,
+HTTP parsing, lease-token entropy, or API response content. Endpoint and adapter
+tests cover those local boundaries. A read admitted before revocation may finish
+and is still audited; new admission after revocation is denied.
+
+## Regenerate
+
+From the repo root, use fresh output directories:
 
 ```sh
 TLA2TOOLS=/tmp/claude-1000/statechart-tools/tla2tools.jar JAVA=/usr/bin/java \
   ~/.claude/skills/statechart/scripts/statechart \
   docs/state-machines/question-runner/QuestionLifecycle.tla \
-  --view docs/state-machines/question-runner/view.ts \
-  --out /tmp/question-runner-new
+  --view docs/state-machines/question-runner/view.ts --out /tmp/question-claude-new
+
+TLA2TOOLS=/tmp/claude-1000/statechart-tools/tla2tools.jar JAVA=/usr/bin/java \
+  ~/.claude/skills/statechart/scripts/statechart \
+  docs/state-machines/question-runner/QuestionLifecycle.tla \
+  --config docs/state-machines/question-runner/Codex.cfg \
+  --view docs/state-machines/question-runner/view.ts --out /tmp/question-codex-new
 ```
 
-Copy the new chart/report here. Render `chart.mmd` with Pele 1.9.0 using the statechart skill's render instructions.
+Runtime details and coordinator-only Q1 commands: [agent loop](../../ai-analysis/agent-loop.md).
+Use `Registry.whereis_name/1` for runner discovery: `Registry.lookup/2` may retain
+a dead pid until its partition handles the exit.

@@ -7,6 +7,47 @@ defmodule WeGoNextWeb.AnalysisFeatureTest do
   @question "Why did Kahnu-WyrmrestAccord and Sehrlangerspielername-WyrmrestAccord keep dying to Eternal Venom and Overwhelming Shadowflame Detonation?"
   @answer "Kahnu-WyrmrestAccord died to Eternal Venom on pull 1 [deaths].\n\nSehrlangerspielername-WyrmrestAccord took repeated hits from Overwhelming Shadowflame Detonation. Check positioning before the next pull [inference].\n\nA deliberately unbroken player name: #{String.duplicate("Longname", 22)}."
 
+  test "ask Codex through the leased endpoint and show unknown subscription cost", %{
+    session: browser
+  } do
+    fixture = WeGoNext.CodexFixture.start()
+    old_screenshots = Application.get_env(:wallaby, :screenshot_dir)
+    Application.put_env(:wallaby, :screenshot_dir, "/tmp/briefs/wgn-astra2-shots")
+    Application.put_env(:we_go_next, :analysis_question_options, fixture.opts)
+
+    on_exit(fn ->
+      Application.put_env(:wallaby, :screenshot_dir, old_screenshots)
+      Application.delete_env(:we_go_next, :analysis_question_options)
+    end)
+
+    user = WeGoNext.Accounts.get_or_create_default_user()
+
+    log =
+      Repo.insert!(%CombatLogFile{
+        user_id: user.id,
+        file_path: "/WoWCombatLog-090626_190000.txt",
+        last_parsed_at: ~U[2026-09-06 23:00:00Z]
+      })
+
+    browser =
+      browser
+      |> AnalysisPage.desktop()
+      |> AnalysisPage.navigate(%{log: log.id})
+      |> AnalysisPage.ask("Why did Sszorak pull 5 wipe?", "gpt-6-astra")
+      |> AnalysisPage.assert_answer("Offline probe answer.")
+      |> AnalysisPage.assert_unknown_cost()
+      |> AnalysisPage.assert_no_overflow()
+
+    AnalysisPage.screenshot(browser, "codex_desktop")
+
+    browser
+    |> AnalysisPage.mobile()
+    |> AnalysisPage.focus_answer()
+    |> AnalysisPage.assert_unknown_cost()
+    |> AnalysisPage.assert_no_overflow()
+    |> AnalysisPage.screenshot("codex_mobile")
+  end
+
   test "browse, ask, stream, reload and inspect dark desktop and narrow states", %{
     session: browser
   } do

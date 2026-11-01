@@ -28,6 +28,7 @@ defmodule WeGoNext.Application do
       # Start the Repo
       WeGoNext.Repo,
       {Task.Supervisor, name: WeGoNext.Analysis.TaskSupervisor},
+      WeGoNext.Analysis.ToolLease,
       {Registry, keys: :unique, name: WeGoNext.Analysis.QuestionRegistry},
       {DynamicSupervisor, strategy: :one_for_one, name: WeGoNext.Analysis.QuestionSupervisor}
     ] ++

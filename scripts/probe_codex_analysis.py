@@ -43,10 +43,18 @@ class ModelStub(http.server.BaseHTTPRequestHandler):
         }
         if type(self).model_calls == 1:
             tools = body.get("tools", [])
-            namespace = next(t for t in tools if t.get("name") == "mcp__analysis")
-            assert namespace["tools"][0]["name"] == "list_pulls"
-            message = {"type": "function_call", "id": "fc_probe", "call_id": "call_probe",
-                       "namespace": "mcp__analysis", "name": "list_pulls", "arguments": "{}"}
+            namespace = next((t for t in tools if t.get("name") == "mcp__analysis"), None)
+            if namespace is not None:
+                assert any(tool["name"] == "list_pulls" for tool in namespace["tools"])
+                message = {"type": "function_call", "id": "fc_probe", "call_id": "call_probe",
+                           "namespace": "mcp__analysis", "name": "list_pulls", "arguments": "{}"}
+            else:
+                # Astra carries Tool definitions in additional_tools and invokes
+                # deferred MCP Tools through its CLI-owned JS orchestrator.
+                assert any(x.get("type") == "additional_tools" for x in body["input"])
+                message = {"type": "custom_tool_call", "id": "fc_probe", "call_id": "call_probe",
+                           "namespace": "functions", "name": "exec",
+                           "input": "text(await tools.mcp__analysis__list_pulls({}));"}
         events = [
             {"type": "response.created", "response": {"id": "resp_probe"}},
             {"type": "response.output_item.added", "output_index": 0, "item": message},
@@ -60,7 +68,7 @@ class ModelStub(http.server.BaseHTTPRequestHandler):
                           "output_tokens_details": {"reasoning_tokens": 3}}
             }}
         ]
-        if message["type"] == "function_call":
+        if message["type"] in ["function_call", "custom_tool_call"]:
             events = [event for event in events if event["type"] != "response.output_text.delta"]
         data = "".join("data: " + json.dumps(event) + "\n\n" for event in events).encode()
         self.send_response(200)
@@ -176,6 +184,9 @@ def main():
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ModelStub)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            env = {**os.environ, "CODEX_HOME": home, "HOME": home}
+            env.pop("OPENAI_API_KEY", None)
+            env.pop("CHATGPT_API_KEY", None)
             result = subprocess.run([
                 "codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check",
                 "--ignore-rules", "--sandbox", "read-only", "--model", "offline-probe",
@@ -192,7 +203,7 @@ def main():
                 "-c", 'model_providers.wgn_stub.stream_max_retries=0',
                 "-c", f'model_providers.wgn_stub.base_url="http://127.0.0.1:{server.server_port}/v1"',
                 "Call list_pulls once, then return the stubbed answer."
-            ], cwd=home, env={**os.environ, "CODEX_HOME": home, "HOME": home},
+            ], cwd=home, env=env,
                 capture_output=True, text=True, timeout=30, check=False)
             if result.returncode:
                 raise RuntimeError(result.stderr + result.stdout)
@@ -209,7 +220,7 @@ def main():
             # Reuse only explicit isolated-provider overrides, never the operator config.
             overrides = result.args[result.args.index("--disable"): -1]
             app_server = app_server_probe(
-                home, overrides, {**os.environ, "CODEX_HOME": home, "HOME": home})
+                home, overrides, env)
             print(json.dumps({"offline": True, "exec_events": events,
                               "app_server": app_server, "cost_usd": None}, indent=2))
         finally:

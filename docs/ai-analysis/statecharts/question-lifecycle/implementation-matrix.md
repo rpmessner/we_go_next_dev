@@ -1,5 +1,28 @@
 | From | Event | Guard | To | Effects |
 |---|---|---|---|---|
+| draft | ask_agent | question_agent | thinking | arm_timer, open_lease, request_model |
+| failed | retry | question | thinking | arm_timer, open_lease, request_model |
+| limit_hit | continue | question_continue | thinking | raise_cap, arm_timer, open_lease, request_model |
+| thinking | answer_started | question_answer | writing | charge_question |
+| writing | answer_done | question | answered | close_lease, stop_timer, finish_answer |
+| thinking | external_tool_recorded | question | thinking | record_external_tool |
+| thinking | cancel | question | cancelled | close_lease, stop_timer, stop_model |
+| thinking | budget_exceeded | question | limit_hit | budget_hit, close_lease, stop_timer, stop_model |
+| thinking | timeout | question_timer | limit_hit | close_lease, stop_timer, stop_model |
+| thinking | api_error | question | failed | close_lease, stop_timer, stop_model |
+| thinking | recover | question | failed | close_lease, stop_timer, stop_model |
+| calling_tool | external_tool_recorded | question | calling_tool | record_external_tool |
+| calling_tool | cancel | question | cancelled | close_lease, stop_timer, stop_model |
+| calling_tool | budget_exceeded | question | limit_hit | budget_hit, close_lease, stop_timer, stop_model |
+| calling_tool | timeout | question_timer | limit_hit | close_lease, stop_timer, stop_model |
+| calling_tool | api_error | question | failed | close_lease, stop_timer, stop_model |
+| calling_tool | recover | question | failed | close_lease, stop_timer, stop_model |
+| writing | external_tool_recorded | question | writing | record_external_tool |
+| writing | cancel | question | cancelled | close_lease, stop_timer, stop_model |
+| writing | budget_exceeded | question | limit_hit | budget_hit, close_lease, stop_timer, stop_model |
+| writing | timeout | question_timer | limit_hit | close_lease, stop_timer, stop_model |
+| writing | api_error | question | failed | close_lease, stop_timer, stop_model |
+| writing | recover | question | failed | close_lease, stop_timer, stop_model |
 | draft | ask_builtin | builtin | computing | compute |
 | draft | ask_agent | agent | thinking | arm_timer, request_model |
 | computing | computed | always | answered | finish_answer |
@@ -16,6 +39,8 @@
 | limit_hit | continue | can_continue | thinking | raise_cap, arm_timer, request_model |
 | answered | record_verdict | always | judged | verdict |
 | judged | record_verdict | always | judged | verdict |
+| draft | budget_exceeded | always | draft |  |
+| draft | external_tool_recorded | always | draft |  |
 | draft | recover | in_flight | draft | record_tool, stop_timer, stop_model |
 | draft | recover | always | draft |  |
 | draft | tool_returned | in_flight | draft | record_tool |
@@ -35,6 +60,8 @@
 | draft | continue | always | draft |  |
 | draft | record_verdict | always | draft |  |
 | draft | done | always | draft |  |
+| computing | budget_exceeded | always | computing |  |
+| computing | external_tool_recorded | always | computing |  |
 | computing | recover | in_flight | computing | record_tool, stop_timer, stop_model |
 | computing | recover | always | computing |  |
 | computing | tool_returned | in_flight | computing | record_tool |
@@ -53,6 +80,8 @@
 | computing | continue | always | computing |  |
 | computing | record_verdict | always | computing |  |
 | computing | done | always | computing |  |
+| thinking | budget_exceeded | always | thinking |  |
+| thinking | external_tool_recorded | always | thinking |  |
 | thinking | recover | in_flight | failed | record_tool, stop_timer, stop_model |
 | thinking | recover | always | failed | stop_timer, stop_model |
 | thinking | tool_returned | in_flight | thinking | record_tool |
@@ -70,6 +99,8 @@
 | thinking | continue | always | thinking |  |
 | thinking | record_verdict | always | thinking |  |
 | thinking | done | always | thinking |  |
+| calling_tool | budget_exceeded | always | calling_tool |  |
+| calling_tool | external_tool_recorded | always | calling_tool |  |
 | calling_tool | recover | in_flight | failed | record_tool, stop_timer, stop_model |
 | calling_tool | recover | always | failed | stop_timer, stop_model |
 | calling_tool | tool_returned | in_flight | thinking | record_tool, request_model |
@@ -88,6 +119,8 @@
 | calling_tool | continue | always | calling_tool |  |
 | calling_tool | record_verdict | always | calling_tool |  |
 | calling_tool | done | always | calling_tool |  |
+| writing | budget_exceeded | always | writing |  |
+| writing | external_tool_recorded | always | writing |  |
 | writing | recover | in_flight | failed | record_tool, stop_timer, stop_model |
 | writing | recover | always | failed | stop_timer, stop_model |
 | writing | tool_returned | in_flight | writing | record_tool |
@@ -104,6 +137,8 @@
 | writing | continue | always | writing |  |
 | writing | record_verdict | always | writing |  |
 | writing | done | always | writing |  |
+| answered | budget_exceeded | always | answered |  |
+| answered | external_tool_recorded | always | answered |  |
 | answered | recover | in_flight | answered | record_tool, stop_timer, stop_model |
 | answered | recover | always | answered |  |
 | answered | tool_returned | in_flight | answered | record_tool |
@@ -122,6 +157,8 @@
 | answered | cancel | always | answered |  |
 | answered | continue | always | answered |  |
 | answered | done | always | answered |  |
+| judged | budget_exceeded | always | judged |  |
+| judged | external_tool_recorded | always | judged |  |
 | judged | recover | in_flight | judged | record_tool, stop_timer, stop_model |
 | judged | recover | always | judged |  |
 | judged | tool_returned | in_flight | judged | record_tool |
@@ -140,6 +177,8 @@
 | judged | cancel | always | judged |  |
 | judged | continue | always | judged |  |
 | judged | done | always | judged |  |
+| limit_hit | budget_exceeded | always | limit_hit |  |
+| limit_hit | external_tool_recorded | always | limit_hit |  |
 | limit_hit | recover | in_flight | limit_hit | record_tool, stop_timer, stop_model |
 | limit_hit | recover | always | limit_hit |  |
 | limit_hit | tool_returned | in_flight | limit_hit | record_tool |
@@ -159,6 +198,8 @@
 | limit_hit | continue | always | limit_hit |  |
 | limit_hit | record_verdict | always | limit_hit |  |
 | limit_hit | done | always | limit_hit |  |
+| failed | budget_exceeded | always | failed |  |
+| failed | external_tool_recorded | always | failed |  |
 | failed | recover | in_flight | failed | record_tool, stop_timer, stop_model |
 | failed | recover | always | failed |  |
 | failed | tool_returned | in_flight | failed | record_tool |
@@ -177,6 +218,8 @@
 | failed | continue | always | failed |  |
 | failed | record_verdict | always | failed |  |
 | failed | done | always | failed |  |
+| cancelled | budget_exceeded | always | cancelled |  |
+| cancelled | external_tool_recorded | always | cancelled |  |
 | cancelled | recover | in_flight | cancelled | record_tool, stop_timer, stop_model |
 | cancelled | recover | always | cancelled |  |
 | cancelled | tool_returned | in_flight | cancelled | record_tool |

@@ -1,15 +1,20 @@
 ---- MODULE QuestionLifecycle ----
 \* One question node plus its temporary runner process (we-g18.5).
-\* Budget is counted in model turns
-\* (each turn costs spend and one request); Limit stands for $5 / 40 requests.
+\* Claude budget counts model turns (Limit abstracts $5 / 40 requests).
+\* Codex abstracts a reported-token crossing, not per-request admission control.
 EXTENDS Naturals
 
 CONSTANTS Limit, RaisedLimit
 
+CONSTANT Regime
+\* Claude budgets requests; Codex budgets cumulative reported tokens per question.
+\* A lease is valid only while its owning process runs an active question.
 VARIABLES process, phase, kind, turns, cap, raised, toolInFlight, toolCalls, recorded, timer, modelCalls, verdict
 vars == <<process, phase, kind, turns, cap, raised, toolInFlight, toolCalls, recorded, timer, modelCalls, verdict>>
 
 Running == {"thinking", "calling_tool", "writing"}
+LeaseOpen == Regime = "codex" /\ process = "up" /\ phase \in Running
+CostKind == IF Regime = "codex" THEN "unknown" ELSE "provider_usage"
 
 Init ==
   /\ process = "up"
@@ -44,6 +49,7 @@ AskAgent ==
 ToolRequested ==
   /\ process = "up"
   /\ UNCHANGED process
+  /\ Regime = "claude"
   /\ phase = "thinking" /\ turns + 1 < cap
   /\ phase' = "calling_tool" /\ turns' = turns + 1 /\ modelCalls' = modelCalls + 1
   /\ toolInFlight' = TRUE /\ toolCalls' = toolCalls + 1
@@ -70,7 +76,9 @@ AnswerStarted ==
   /\ process = "up"
   /\ UNCHANGED process
   /\ phase = "thinking" /\ turns < cap
-  /\ phase' = "writing" /\ turns' = turns + 1 /\ modelCalls' = modelCalls + 1
+  /\ phase' = "writing"
+  /\ turns' = IF Regime = "claude" THEN turns + 1 ELSE turns
+  /\ modelCalls' = modelCalls + 1
   /\ UNCHANGED <<kind, cap, raised, toolInFlight, toolCalls, recorded, timer, verdict>>
 
 AnswerDone ==
@@ -155,7 +163,22 @@ Done ==
   /\ phase \in {"cancelled", "limit_hit", "answered", "judged", "failed"}
   /\ UNCHANGED vars
 
+\* The leased endpoint records CLI-owned Tool calls independently of model
+\* requests. Admission is impossible after cancellation, expiry, or owner loss.
+QuestionToolRecorded ==
+  /\ LeaseOpen /\ toolCalls < RaisedLimit
+  /\ toolCalls' = toolCalls + 1 /\ recorded' = recorded + 1
+  /\ UNCHANGED <<process, phase, kind, turns, cap, raised, toolInFlight, timer, modelCalls, verdict>>
+
+\* Usage can arrive in a burst after internal CLI requests. Stop at the first
+\* reported crossing; unlike Claude this cannot promise zero upstream overshoot.
+TokenBudgetExceeded ==
+  /\ Regime = "codex" /\ process = "up" /\ phase \in Running
+  /\ phase' = "limit_hit" /\ turns' = cap /\ timer' = FALSE
+  /\ UNCHANGED <<process, kind, cap, raised, toolInFlight, toolCalls, recorded, modelCalls, verdict>>
+
 Next ==
+  \/ TokenBudgetExceeded \/ QuestionToolRecorded
   \/ AskBuiltin \/ Computed \/ AskAgent \/ ToolRequested \/ OverLimit \/ ToolReturned
   \/ AnswerStarted \/ AnswerDone \/ Timeout \/ ApiError \/ Retry \/ Cancel
   \/ ContinueWithNewCap \/ RecordVerdict \/ Stop \/ Crash \/ Recover \/ RestartOnDemand \/ Done
@@ -163,7 +186,7 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* Keeps the retry loop finite for the model checker.
-Bounded == turns <= RaisedLimit + 2
+Bounded == turns <= RaisedLimit + 2 /\ modelCalls <= RaisedLimit + 2
 
 \* Rules the reader agrees to.
 BuiltinNeverCallsModel == kind = "builtin" => modelCalls = 0
@@ -171,6 +194,10 @@ StaysWithinBudget == turns <= cap
 RunningHasTimer == phase \in Running => timer
 EveryToolCallRecorded == ~toolInFlight => recorded = toolCalls
 VerdictOnlyOnAnswers == verdict => phase = "judged"
+
+CancelStopsToolAccess == Regime = "codex" /\ phase = "cancelled" => ~LeaseOpen
+BudgetExceededStopsRun == Regime = "codex" /\ turns >= cap => phase \notin Running
+NoFabricatedCost == Regime = "codex" => CostKind = "unknown"
 
 StoppedIsQuiescent == process = "down" => phase \notin Running /\ ~toolInFlight
 ====

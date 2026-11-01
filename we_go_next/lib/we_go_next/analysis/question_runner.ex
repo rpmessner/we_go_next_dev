@@ -3,7 +3,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   @behaviour :gen_statem
   import Ecto.Query
   alias WeGoNext.Analysis
-  alias WeGoNext.Analysis.{Message, Provider, Question, QuestionLifecycle, Startup}
+  alias WeGoNext.Analysis.{Message, Provider, Question, QuestionLifecycle, Startup, ToolLease}
   alias WeGoNext.Repo
 
   def child_spec(args),
@@ -184,7 +184,20 @@ defmodule WeGoNext.Analysis.QuestionRunner do
 
   @impl true
   def init({question, session, opts}) do
+    opts =
+      if Provider.regime(question.model) == :question do
+        budget =
+          opts[:token_budget] || question.lifecycle["cap"] ||
+            Application.get_env(:we_go_next, :analysis_codex_token_budget)
+
+        Keyword.merge(opts, regime: :question, token_budget: budget)
+      else
+        Keyword.put(opts, :regime, :request)
+      end
+
     data = %{
+      lease: nil,
+      run_token_base: 0,
       question: question,
       session: session,
       ctx:
@@ -307,11 +320,10 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   defp dispatch(
          :info,
          {:stream, token, delta},
-         _state,
+         state,
          %{stream_token: token, pending: :model} = data
        ) do
-    broadcast(data, delta)
-    :keep_state_and_data
+    stream(delta, state, data)
   end
 
   defp dispatch(:info, {ref, result}, state, %{task: %{ref: ref}, pending: pending} = data) do
@@ -329,6 +341,63 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   end
 
   defp dispatch(:info, _, _, _), do: :keep_state_and_data
+
+  defp stream(:wall_timeout, state, data) do
+    {next, data, actions} = transition(state, :timeout, data)
+    {:next_state, next, data, actions}
+  end
+
+  defp stream(:budget_exceeded, state, data) do
+    {next, data, actions} = transition(state, :budget_exceeded, data)
+    {:next_state, next, data, actions}
+  end
+
+  defp stream({:usage, usage} = delta, state, %{ctx: %{regime: :question}} = data) do
+    used = data.run_token_base + (usage["total_tokens"] || 0)
+    ctx = %{data.ctx | token_used: used, usage: usage}
+
+    question =
+      data.question |> Ecto.Changeset.change(lifecycle: ctx) |> Repo.update!(mode: :savepoint)
+
+    data = %{data | ctx: ctx, question: question}
+    broadcast(data, delta)
+
+    if used >= data.ctx.cap do
+      stream(:budget_exceeded, state, data)
+    else
+      {:keep_state, data}
+    end
+  end
+
+  defp stream({:codex_tool, item}, state, data) do
+    id = item["id"]
+
+    append(data, "assistant", [
+      %{
+        "type" => "tool_use",
+        "id" => id,
+        "name" => item["tool"],
+        "input" => item["arguments"] || %{}
+      }
+    ])
+
+    append(data, "user", [
+      %{
+        "type" => "tool_result",
+        "tool_use_id" => id,
+        "content" => Jason.encode!(item["result"] || item["error"]),
+        "is_error" => not is_nil(item["error"])
+      }
+    ])
+
+    {next, data, actions} = transition(state, :external_tool_recorded, data)
+    {:next_state, next, data, actions}
+  end
+
+  defp stream(delta, _state, data) do
+    broadcast(data, delta)
+    :keep_state_and_data
+  end
 
   defp complete(:model, {:ok, response}, state, data) do
     append(data, "assistant", response["content"], response)
@@ -458,14 +527,45 @@ defmodule WeGoNext.Analysis.QuestionRunner do
   defp effect(:stop_timer, {data, actions}),
     do: {data, actions ++ [{{:timeout, :question}, :infinity, :expired}]}
 
+  defp effect(:open_lease, {data, actions}) do
+    timeout = Keyword.get(data.opts, :timeout_ms, 600_000)
+    token = ToolLease.issue(self(), data.question.id, data.session.id, timeout)
+    {%{data | lease: token}, actions}
+  end
+
+  defp effect(:close_lease, {data, actions}) do
+    ToolLease.revoke(data.lease)
+    {%{data | lease: nil}, actions}
+  end
+
   defp effect(:request_model, {data, actions}) do
-    if data.ctx.turns >= data.ctx.cap do
-      {data, actions ++ [{:next_event, :internal, :over_limit}]}
+    exhausted =
+      if data.ctx.regime == :question,
+        do: data.ctx.token_used >= data.ctx.cap,
+        else: data.ctx.turns >= data.ctx.cap
+
+    if exhausted do
+      event = if data.ctx.regime == :question, do: :budget_exceeded, else: :over_limit
+      {data, actions ++ [{:next_event, :internal, event}]}
     else
       messages = messages(data.question.id)
       owner = self()
       token = make_ref()
       opts = Keyword.put(data.opts, :answer_only, data.ctx.turns + 1 >= data.ctx.cap)
+
+      opts =
+        if data.ctx.regime == :question do
+          port = WeGoNextWeb.Endpoint.config(:http)[:port] || 4000
+
+          Keyword.merge(opts,
+            token_budget: data.ctx.cap - data.ctx.token_used,
+            tool_lease: data.lease,
+            question_owner: owner,
+            mcp_url: "http://127.0.0.1:#{port}/analysis/mcp/#{data.lease}"
+          )
+        else
+          opts
+        end
 
       task =
         Task.Supervisor.async_nolink(Analysis.TaskSupervisor, fn ->
@@ -479,7 +579,7 @@ defmodule WeGoNext.Analysis.QuestionRunner do
         end)
 
       # Stream tags are unique per request; late deltas cannot leak into Retry.
-      data = %{data | task: task, pending: :model}
+      data = %{data | task: task, pending: :model, run_token_base: data.ctx.token_used}
       {Map.put(data, :stream_token, token), actions}
     end
   end
@@ -508,6 +608,15 @@ defmodule WeGoNext.Analysis.QuestionRunner do
       end)
 
     {%{data | task: task, pending: :builtin}, actions}
+  end
+
+  defp effect(
+         :stop_model,
+         {%{ctx: %{regime: :question}, pending: :model, task: %Task{} = task} = data, actions}
+       ) do
+    send(task.pid, :cancel)
+    Task.yield(task, 5_000) || Task.shutdown(task, :brutal_kill)
+    {%{data | task: nil, pending: nil}, actions}
   end
 
   defp effect(:stop_model, {%{pending: :model, task: %Task{} = task} = data, actions}) do

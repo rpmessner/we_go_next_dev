@@ -16,6 +16,19 @@ defmodule WeGoNext.Analysis.MCP do
     ]
   }
 
+  def dispatch_leased(token, request) do
+    case Analysis.ToolLease.authorize(token, request) do
+      {:ok, %{"method" => "tools/list", "id" => id}} ->
+        %{jsonrpc: "2.0", id: id, result: %{tools: Analysis.ToolLease.definitions()}}
+
+      {:ok, scoped} ->
+        dispatch(scoped)
+
+      {:error, reason} ->
+        error(if(is_map(request), do: request["id"]), -32_603, reason)
+    end
+  end
+
   def dispatch([_ | _] = requests) do
     if Enum.any?(requests, &match?(%{"method" => "initialize"}, &1)) do
       error(nil, -32_600, "Initialization cannot be batched")

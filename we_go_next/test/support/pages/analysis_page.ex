@@ -14,10 +14,10 @@ defmodule WeGoNext.Integration.Pages.AnalysisPage do
 
   def assert_empty(session), do: assert_has(session, css("#analysis-empty"))
 
-  def ask(session, text) do
+  def ask(session, text, model \\ "claude-opus-5-5") do
     session
     |> fill_in(css("#question-text"), with: text)
-    |> click(css("#question-model option[value='claude-opus-5-5']"))
+    |> click(css("#question-model option[value='#{model}']"))
     |> click(button("Ask"))
   end
 
@@ -25,6 +25,13 @@ defmodule WeGoNext.Integration.Pages.AnalysisPage do
     do: assert_has(session, css("#analysis-progress", text: "Examining the log"))
 
   def assert_answer(session, text), do: assert_has(session, css("#analysis-answer", text: text))
+
+  def assert_unknown_cost(session),
+    do:
+      assert_has(
+        session,
+        css("#analysis-progress", text: "Cost unknown · 220 / 1000 question tokens")
+      )
 
   def assert_stopped(session),
     do: assert_has(session, css("#analysis-progress", text: "Analysis failed"))

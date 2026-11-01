@@ -6,11 +6,12 @@ defmodule Mix.Tasks.Wgn.Ask do
       mix wgn.ask --log LOG_ID --question "Who died first?" --model claude-opus-5-5
 
   With no --question, asks corpus Q1 about the selected boss and pull.
-  ANTHROPIC_API_KEY must be present in the runtime environment.
+  Claude needs ANTHROPIC_API_KEY. Codex uses official CLI sign-in, an explicit
+  ANALYSIS_CODEX_TOKEN_BUDGET, and an HTTP endpoint running in this same VM.
   """
   use Mix.Task
   alias WeGoNext.Analysis
-  @shortdoc "Ask a recorded Analysis question using the Anthropic API (paid)"
+  @shortdoc "Ask a recorded Analysis question using its selected provider"
 
   @impl true
   def run(args) do
@@ -20,6 +21,10 @@ defmodule Mix.Tasks.Wgn.Ask do
     case Analysis.ask(scope, text, subscribe: true, model: model) do
       {:ok, question, _pid} ->
         Mix.shell().info("Analysis session #{question.session_id}; question #{question.id}")
+
+        if WeGoNext.Analysis.Provider.regime(model) == :question,
+          do: Mix.shell().info("Codex subscription cost: unknown (not API-price spend)")
+
         await(question.id)
 
       {:error, reason} ->
