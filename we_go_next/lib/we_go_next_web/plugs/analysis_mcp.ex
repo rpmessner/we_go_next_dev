@@ -4,6 +4,10 @@ defmodule WeGoNextWeb.Plugs.AnalysisMCP do
   alias WeGoNext.Analysis.MCP
   def init(opts), do: opts
 
+  def call(%{path_info: ["analysis", "mcp", token]} = conn, opts),
+    do:
+      call(%{conn | path_info: ["analysis", "mcp"]} |> assign(:analysis_tool_lease, token), opts)
+
   def call(%{path_info: ["analysis", "mcp"]} = conn, _opts) do
     cond do
       not loopback?(conn.remote_ip) or not local_origin?(conn) ->
@@ -27,7 +31,7 @@ defmodule WeGoNextWeb.Plugs.AnalysisMCP do
       {:ok, body, conn} ->
         response =
           case Jason.decode(body) do
-            {:ok, request} -> MCP.dispatch(request)
+            {:ok, request} -> dispatch(conn, request)
             {:error, _} -> MCP.error(nil, -32_700, "Parse error")
           end
 
@@ -49,6 +53,11 @@ defmodule WeGoNextWeb.Plugs.AnalysisMCP do
         send_resp(conn, 400, "Could not read request") |> halt()
     end
   end
+
+  defp dispatch(%{assigns: %{analysis_tool_lease: token}}, request),
+    do: MCP.dispatch_leased(token, request)
+
+  defp dispatch(_, request), do: MCP.dispatch(request)
 
   defp loopback?({127, _, _, _}), do: true
   defp loopback?({0, 0, 0, 0, 0, 0, 0, 1}), do: true

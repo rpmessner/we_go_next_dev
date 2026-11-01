@@ -75,7 +75,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
       text == "" ->
         {:noreply, assign(socket, :form_error, "Enter a question about this log.")}
 
-      params["model"] != "claude-opus-5-5" ->
+      params["model"] not in Analysis.models() ->
         {:noreply, assign(socket, :form_error, "Choose a model for this question.")}
 
       true ->
@@ -161,6 +161,9 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   defp selected?(nil, _), do: false
   defp selected?(question, id), do: question.id == id
   defp scope_label(scopes, key), do: Enum.find(scopes, &(&1.key == key)).label
+  defp model_label("claude-opus-5-5"), do: "Claude Opus 5.5"
+  defp model_label("gpt-6-astra"), do: "Codex Astra"
+  defp model_label(model), do: model
   defp count_label(count, noun), do: "#{count} #{noun}#{if count == 1, do: "", else: "s"}"
   defp status("draft"), do: "Starting"
   defp status("thinking"), do: "Examining the log"
@@ -225,7 +228,8 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
           <h2 class="break-words text-xl font-semibold leading-7">{@page.question.text}</h2>
           <div id="analysis-progress" role="status" class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
             <span class="text-zinc-300">{status(@page.question.state)}</span>
-            <span>{count_label(@page.question.lifecycle["model_calls"] || 0, "completed request")}</span>
+            <span :if={@page.question.lifecycle["regime"] != "question"}>{count_label(@page.question.lifecycle["model_calls"] || 0, "completed request")}</span>
+            <span :if={@page.question.lifecycle["regime"] == "question"}>Cost unknown · { @page.question.lifecycle["token_used"] || 0 } / { @page.question.lifecycle["cap"] } question tokens</span>
             <span>{count_label(@page.question.lifecycle["recorded"] || 0, "evidence check")}</span>
             <span>{@page.question.model}</span>
           </div>
@@ -248,11 +252,12 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
                 <label for="question-model" class="mb-2 block text-xs text-zinc-400">Model for this question</label>
                 <select id="question-model" name="question[model]" required class="w-full rounded-lg border-zinc-600 bg-zinc-900 text-sm text-zinc-100">
                   <option value="" selected={@model == ""}>Choose a model</option>
-                  <option value="claude-opus-5-5" selected={@model == "claude-opus-5-5"}>Claude Opus 5.5</option>
+                  <option :for={model <- Analysis.models()} value={model} selected={@model == model}>{model_label(model)}</option>
                 </select>
               </div>
               <button type="submit" phx-disable-with="Starting…" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">Ask</button>
             </div>
+            <p :if={@model == "gpt-6-astra"} class="text-xs text-zinc-400">Subscription · whole-question limits · cost unknown.</p>
             <p :if={@form_error} id="question-error" role="alert" class="break-words text-sm text-red-300">{@form_error}</p>
           </form>
         </section>

@@ -21,7 +21,8 @@ defmodule WeGoNext.Analysis do
       when is_map(scope) and is_binary(text) and byte_size(text) > 0 do
     with {:ok, session} <- question_session(scope, opts),
          {:ok, _adapter} <-
-           WeGoNext.Analysis.Provider.adapter(Keyword.get(opts, :model, session.model)) do
+           WeGoNext.Analysis.Provider.adapter(Keyword.get(opts, :model, session.model)),
+         {:ok, opts} <- WeGoNext.Analysis.Provider.question_options(session.model, opts) do
       model = Keyword.get(opts, :model, session.model)
 
       if model != session.model do

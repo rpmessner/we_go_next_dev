@@ -13,6 +13,10 @@ if database_url = System.get_env("DATABASE_URL") do
     ssl: true
 end
 
+if budget = System.get_env("ANALYSIS_CODEX_TOKEN_BUDGET") do
+  config :we_go_next, analysis_codex_token_budget: String.to_integer(budget)
+end
+
 if documents_root = System.get_env("DOCUMENTS_ROOT") do
   config :we_go_next, documents_root: documents_root
 end
