@@ -44,6 +44,7 @@ defmodule WeGoNext.Rules do
   defp run_stage(:sync, result, raid, opts) do
     with {:ok, catalog} <- raid_module(raid),
          {:ok, criteria} <- sync_catalog(catalog, opts) do
+      Phoenix.PubSub.broadcast(WeGoNext.PubSub, "pull_pipeline", :rules_changed)
       {:ok, %{result | criteria: criteria}}
     end
   end

@@ -39,8 +39,19 @@ defmodule WeGoNext.Gold.RebuildEncounter do
 
       try do
         case mark_partial(encounter_dim_id) do
-          {0, _} -> {:error, :encounter_not_found}
-          {1, _} -> rebuild_transaction(encounter_dim_id, opts)
+          {0, _} ->
+            {:error, :encounter_not_found}
+
+          {1, _} ->
+            result = rebuild_transaction(encounter_dim_id, opts)
+
+            Phoenix.PubSub.broadcast(
+              WeGoNext.PubSub,
+              "pull_pipeline",
+              {:gold_rebuilt, encounter_dim_id}
+            )
+
+            result
         end
       after
         Repo.query!("SELECT pg_advisory_unlock($1, $2)", [181_806, encounter_dim_id])
