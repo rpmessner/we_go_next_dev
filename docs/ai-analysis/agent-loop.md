@@ -237,3 +237,33 @@ Export each printed session id with `mix wgn.export_analysis --session UUID
 measured usage plus **cost unknown** here after the live runs. Account availability,
 answer accuracy, and live spend remain unverified; stub token counts are not Q1
 measurements.
+
+## Live Q1 on both providers (2026-11-01)
+
+Operator approved a 300,000-token Codex question cap (now the dev default in
+`config/dev.exs`) and one live Q1 per provider. Both ran inside the running dev
+server (same VM as the leased MCP endpoint) via `Analysis.ask/3`, Sszorak pull 5
+on the Sept 6 log, after the we-cqa.11 killing-blow rebuild.
+
+| | Claude Opus 5.5 | Codex gpt-6-astra |
+|---|---|---|
+| Session / question | `05cbedb5-…` / `047eddf2-a6d7-4c8e-902a-8ab242ce44ee` | `adc9f474-…` / `8aba4768-95fe-471d-8669-90923270ab4b` |
+| Outcome | answered, 39 s | answered, 49 s |
+| Model requests / Tool calls | 9 / 8 | 1 question turn / 73 |
+| Tokens | 20 uncached in, 137,234 cache read, 33,602 cache write (1-hour TTL), 3,370 out | 224,388 in (181,376 cached), 1,626 out, 13 reasoning; 226,014 of the 300,000 cap |
+| Cost | API-billed; slightly under the first run's tokens. The first run's "about $0.40" used the 5-minute write rate, but these writes are 1-hour writes; `Analysis.Budget` (we-cqa.3) prices each TTL | unknown (ChatGPT plan allowance), stored as null |
+
+- **Claude answer:** first death Kahnu at 2:35 to Mutilate (matches the Q1
+  reference), then Mädz to Tempest at 2:51 and Felthuzad to Ula'tek's Presence
+  at 3:16 (no longer Fel Armor after we-cqa.11). Citations on claims, labelled
+  inferences. It again calls Mädz a Survival Hunter (the reference says Beast
+  Mastery).
+- **Astra answer:** led with the first avoidable Tempest hit at 0:16 as "the
+  first mechanic failure", then the same three deaths. A defensible reading of
+  "first thing that went wrong", but not the reference's first-death framing;
+  shorter, cited, inference labelled.
+- **Astra Tool use:** 73 small calls in one turn, and 75% of the token cap.
+  Codex's own loop pages aggressively; expect the cap to bite on broader
+  questions.
+- The first attempt failed before any model call: the runner's
+  `mode: :savepoint` writes raised outside a transaction (fixed in 6268882).
