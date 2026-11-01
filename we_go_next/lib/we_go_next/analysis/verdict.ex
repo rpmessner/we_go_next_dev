@@ -4,6 +4,7 @@ defmodule WeGoNext.Analysis.Verdict do
   @schema_prefix "analysis"
   schema "verdicts" do
     field(:session_id, :binary_id)
+    field(:question_id, :binary_id)
     field(:answer, :string)
     field(:verdict, :string)
     field(:correction, :string)

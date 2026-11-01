@@ -7,24 +7,34 @@ stateDiagram-v2
   s2: Ask a question
   s3: Answer streaming
   s4: Question stopped
+  s5: Choose a question
   [*] --> s0
-  s0 --> s1: select or reload from the database
-  s0 --> s2: select or reload from the database
-  s0 --> s3: select or reload from the database
-  s0 --> s4: select or reload from the database
-  s1 --> s2: select or reload from the database
-  s1 --> s0: select or reload from the database
-  s1 --> s3: select or reload from the database
-  s1 --> s4: select or reload from the database
-  s2 --> s0: select or reload from the database
-  s2 --> s1: select or reload from the database
-  s2 --> s3: select or reload from the database
-  s2 --> s4: select or reload from the database
-  s3 --> s0: select or reload from the database
-  s3 --> s1: select or reload from the database
-  s3 --> s2: select or reload from the database
-  s3 --> s4: select or reload from the database
-  s4 --> s0: select or reload from the database
-  s4 --> s1: select or reload from the database
-  s4 --> s2: select or reload from the database
-  s4 --> s3: select or reload from the database
+  s0 --> s1: select or reload
+  s0 --> s2: select or reload
+  s0 --> s3: select or reload
+  s0 --> s4: select or reload
+  s1 --> s0: select or reload
+  s1 --> s2: select or reload
+  s1 --> s3: select or reload
+  s1 --> s4: select or reload
+  s1 --> s5: ask a follow-up [on an answered question] or open question picker
+  s2 --> s0: select or reload
+  s2 --> s1: select or reload
+  s2 --> s3: select or reload
+  s2 --> s4: select or reload
+  s2 --> s5: open question picker
+  s3 --> s0: select or reload
+  s3 --> s1: select or reload
+  s3 --> s2: select or reload
+  s3 --> s4: select or reload
+  s3 --> s5: open question picker
+  s4 --> s0: select or reload
+  s4 --> s1: select or reload
+  s4 --> s2: select or reload
+  s4 --> s3: select or reload
+  s4 --> s5: open question picker
+  s5 --> s0: select or reload
+  s5 --> s1: cancel question picker or select a built-in or free text or select or reload
+  s5 --> s2: select or reload or cancel question picker or select a built-in or free text
+  s5 --> s3: select or reload or cancel question picker or select a built-in or free text
+  s5 --> s4: select or reload or cancel question picker or select a built-in or free text

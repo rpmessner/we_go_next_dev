@@ -19,7 +19,10 @@ defmodule WeGoNext.Analysis do
   @doc "Starts a supervised headless question. Scope uses log/boss and optional pull ids; model is an operator choice."
   def ask(scope, text, opts \\ [])
       when is_map(scope) and is_binary(text) and byte_size(text) > 0 do
-    with {:ok, session} <- question_session(scope, opts),
+    with :ok <- question_scope(scope),
+         {:ok, parent} <- question_parent(scope, opts),
+         {:ok, session} <- question_session(scope, opts),
+         :ok <- bound_session_scope(scope, session, opts),
          {:ok, _adapter} <-
            WeGoNext.Analysis.Provider.adapter(Keyword.get(opts, :model, session.model)),
          {:ok, opts} <- WeGoNext.Analysis.Provider.question_options(session.model, opts) do
@@ -28,24 +31,91 @@ defmodule WeGoNext.Analysis do
       if model != session.model do
         {:error, "Model must match this Analysis session's operator choice"}
       else
-        question =
-          Repo.insert!(%WeGoNext.Analysis.Question{
-            session_id: session.id,
-            scope: scope,
-            text: text,
-            model: model
-          })
+        with {:ok, question} <- persist_question(session, scope, text, model, parent) do
+          if Keyword.get(opts, :subscribe, false), do: subscribe_question(question.id)
 
-        if Keyword.get(opts, :subscribe, false), do: subscribe_question(question.id)
-
-        case DynamicSupervisor.start_child(
-               WeGoNext.Analysis.QuestionSupervisor,
-               {WeGoNext.Analysis.QuestionRunner, {question, session, opts}}
-             ) do
-          {:ok, pid} -> {:ok, question, pid}
-          {:error, _} -> {:error, "Could not start question process"}
+          case DynamicSupervisor.start_child(
+                 WeGoNext.Analysis.QuestionSupervisor,
+                 {WeGoNext.Analysis.QuestionRunner, {question, session, opts}}
+               ) do
+            {:ok, pid} -> {:ok, question, pid}
+            {:error, _} -> {:error, "Could not start question process"}
+          end
         end
       end
+    end
+  end
+
+  defp bound_session_scope(scope, session, opts) do
+    if Keyword.has_key?(opts, :session_id) and
+         to_string(scope["log"]) != to_string(session.combat_log_file_id),
+       do: {:error, "Question scope must match its Analysis session's log"},
+       else: :ok
+  end
+
+  defp question_scope(%{"log" => log}) when is_integer(log) and log > 0, do: :ok
+
+  defp question_scope(%{"log" => log}) when is_binary(log) do
+    if String.trim(log) == "", do: question_scope(%{}), else: :ok
+  end
+
+  defp question_scope(_), do: {:error, "Every question needs an explicit log scope"}
+
+  defp question_parent(scope, opts) do
+    case Keyword.get(opts, :parent_question_id) do
+      nil ->
+        {:ok, nil}
+
+      id ->
+        with {:ok, id} <- Ecto.UUID.cast(id),
+             %{scope: ^scope, state: state} = parent <- get_question(id),
+             true <- state in ~w(answered judged) do
+          {:ok, parent}
+        else
+          _ -> {:error, "A follow-up must keep its answered parent's scope"}
+        end
+    end
+  end
+
+  defp persist_question(session, scope, text, model, parent) do
+    Repo.transaction(fn ->
+      question =
+        Repo.insert!(%WeGoNext.Analysis.Question{
+          session_id: session.id,
+          scope: Map.put(scope, "log", session.combat_log_file_id),
+          text: text,
+          model: model,
+          parent_question_id: parent && parent.id
+        })
+
+      record_parent_context(question, parent)
+      question
+    end)
+  end
+
+  defp record_parent_context(_, nil), do: :ok
+
+  defp record_parent_context(question, parent) do
+    branch =
+      WeGoNext.Analysis.Page.lineage(
+        WeGoNext.Analysis.Page.questions(%{id: question.scope["log"]}),
+        parent
+      )
+
+    for ancestor <- branch,
+        {role, text} <- [
+          {"user",
+           "Previous question: " <>
+             ancestor.text <>
+             "\nThe prior answer is context, not verified evidence. Re-check claims with Tools in this question's scope."},
+          {"assistant", ancestor.answer || ""}
+        ] do
+      Repo.insert!(%WeGoNext.Analysis.Message{
+        session_id: question.session_id,
+        question_id: question.id,
+        role: role,
+        content: [%{"type" => "text", "text" => text}]
+      })
     end
   end
 
@@ -151,6 +221,7 @@ defmodule WeGoNext.Analysis do
 
     Repo.insert!(%Verdict{
       session_id: session.id,
+      question_id: if(is_struct(question, WeGoNext.Analysis.Question), do: question.id),
       answer: data["answer"],
       verdict: data["verdict"],
       correction: data["correction"],

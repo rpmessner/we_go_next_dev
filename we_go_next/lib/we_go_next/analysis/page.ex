@@ -38,7 +38,7 @@ defmodule WeGoNext.Analysis.Page do
     bosses = Enum.map(pulls, & &1.boss) ++ Enum.map(questions, & &1.scope["boss"])
     groups = bosses |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
-    [
+    scopes = [
       night
       | Enum.flat_map(groups, fn boss ->
           pulls = Enum.filter(pulls, &(&1.boss == boss))
@@ -62,6 +62,57 @@ defmodule WeGoNext.Analysis.Page do
           ]
         end)
     ]
+
+    mechanics =
+      questions |> Enum.map(& &1.scope) |> Enum.uniq() |> Enum.filter(&is_binary(&1["mechanic"]))
+
+    scopes ++
+      Enum.map(mechanics, fn scope ->
+        %{
+          key: "mechanic:#{Jason.encode!(scope)}",
+          label: "Mechanic · #{scope["mechanic"]}",
+          depth: if(scope["boss"], do: 2, else: 1),
+          scope: scope
+        }
+      end)
+  end
+
+  def scope_path(scopes, key) do
+    selected = Enum.find(scopes, &(&1.key == key))
+    boss = selected && selected.scope["boss"]
+    Enum.filter(scopes, &(&1.key == "night" or &1.key == "boss:#{boss}" or &1.key == key))
+  end
+
+  def tree(questions, scopes, key) do
+    scoped = Enum.filter(questions, &(scope_key(&1, scopes) == key))
+    ids = MapSet.new(scoped, & &1.id)
+    roots = Enum.reject(scoped, &MapSet.member?(ids, &1.parent_question_id))
+    Enum.flat_map(roots, &branch(&1, scoped, 0))
+  end
+
+  defp branch(question, questions, depth) do
+    children = Enum.filter(questions, &(&1.parent_question_id == question.id))
+    [{question, depth} | Enum.flat_map(children, &branch(&1, questions, depth + 1))]
+  end
+
+  def lineage(_questions, nil), do: []
+
+  def lineage(questions, question),
+    do: ancestors(Map.new(questions, &{&1.id, &1}), question, [], MapSet.new())
+
+  defp ancestors(_by_id, nil, path, _seen), do: path
+
+  defp ancestors(by_id, question, path, seen) do
+    if MapSet.member?(seen, question.id) do
+      path
+    else
+      ancestors(
+        by_id,
+        Map.get(by_id, question.parent_question_id),
+        [question | path],
+        MapSet.put(seen, question.id)
+      )
+    end
   end
 
   def scope_key(question, scopes) do
@@ -69,7 +120,7 @@ defmodule WeGoNext.Analysis.Page do
 
     match =
       Enum.find(scopes, fn entry ->
-        entry.scope == scope or same_pull?(entry, scope)
+        entry.scope == scope or (is_nil(scope["mechanic"]) and same_pull?(entry, scope))
       end)
 
     cond do

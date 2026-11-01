@@ -2,7 +2,8 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
   @moduledoc "One answer at a time, navigated through a durable log / encounter / pull tree."
   use WeGoNextWeb, :live_view
   alias WeGoNext.{Accounts, Analysis, CombatLogFile, FileWatcher}
-  alias WeGoNext.Analysis.Page
+  alias WeGoNext.Analysis.{AnswerReview, BuiltInQuestions, Page}
+  import WeGoNextWeb.AnalysisLive.AnswerComponents
   alias WeGoNextWeb.AnalysisLive.PageState
 
   @impl true
@@ -22,7 +23,9 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
        page: PageState.initial(),
        question_text: "",
        model: "",
-       form_error: nil
+       form_error: nil,
+       review: AnswerReview.load(nil),
+       verdict_message: nil
      )}
   end
 
@@ -64,9 +67,30 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
      )}
   end
 
+  def handle_event("open_question_picker", _, socket),
+    do: {:noreply, page_event(socket, :open_picker, nil)}
+
+  def handle_event("cancel_question_picker", _, socket),
+    do: {:noreply, page_event(socket, :cancel_picker, nil)}
+
+  def handle_event("choose_question", %{"id" => id}, socket),
+    do: {:noreply, socket |> page_event(:choose_question, id) |> assign(:form_error, nil)}
+
+  def handle_event("ask", %{"question" => params}, %{assigns: %{page: %{choice: id}}} = socket)
+      when id != "free_text" do
+    scope = composer_scope(socket)
+
+    with {:ok, text, opts} <- BuiltInQuestions.prepare(id, scope.scope),
+         {:ok, model} <- builtin_model(opts, params["model"]) do
+      ask(socket, scope.scope, text, model, opts)
+    else
+      {:error, reason} -> {:noreply, assign(socket, :form_error, reason)}
+    end
+  end
+
   def handle_event("ask", %{"question" => params}, socket) do
     text = String.trim(params["text"] || "")
-    scope = Enum.find(socket.assigns.scopes, &(&1.key == socket.assigns.scope_key))
+    scope = composer_scope(socket)
 
     cond do
       is_nil(scope) ->
@@ -80,6 +104,61 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
       true ->
         ask(socket, scope.scope, text, params["model"])
+    end
+  end
+
+  def handle_event("follow_up", _, socket),
+    do: {:noreply, socket |> page_event(:follow_up, nil) |> assign(:form_error, nil)}
+
+  def handle_event("answer_tab", %{"tab" => tab}, socket),
+    do: {:noreply, page_event(socket, :tab, tab)}
+
+  def handle_event("inspect_evidence", %{"citation" => citation}, socket) do
+    rows = Enum.filter(socket.assigns.review.evidence, &String.contains?(citation, &1.tool))
+
+    entry = %{
+      tool: citation,
+      row: Enum.map(rows, & &1.row),
+      source: Enum.map(rows, & &1.source),
+      recap_entries: rows |> Enum.filter(& &1.recap) |> Enum.uniq_by(& &1.recap),
+      recap: nil
+    }
+
+    {:noreply, page_event(socket, :inspect, entry)}
+  end
+
+  def handle_event("inspect_evidence", %{"index" => index}, socket) do
+    case Integer.parse(index) do
+      {n, ""} when n >= 0 ->
+        row = Enum.at(socket.assigns.review.evidence, n)
+        {:noreply, page_event(socket, :inspect, row)}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("close_inspector", _, socket),
+    do: {:noreply, page_event(socket, :close_inspector, nil)}
+
+  def handle_event("record_verdict", %{"verdict" => params}, socket) do
+    case socket.assigns.page.question do
+      nil ->
+        {:noreply, socket}
+
+      question ->
+        case AnswerReview.record(question, params["value"], params["correction"] || "") do
+          {:ok, _} ->
+            question = Analysis.get_question(question.id)
+
+            {:noreply,
+             socket
+             |> project(socket.assigns.log, question)
+             |> assign(:verdict_message, "Verdict recorded")}
+
+          {:error, reason} ->
+            {:noreply, assign(socket, :verdict_message, reason)}
+        end
     end
   end
 
@@ -105,8 +184,26 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
     end
   end
 
-  defp ask(socket, scope, text, model) do
-    opts = Application.get_env(:we_go_next, :analysis_question_options, [])
+  defp composer_scope(socket) do
+    case Enum.find(socket.assigns.questions, &(&1.id == socket.assigns.page.parent)) do
+      nil -> Enum.find(socket.assigns.scopes, &(&1.key == socket.assigns.scope_key))
+      parent -> %{scope: parent.scope}
+    end
+  end
+
+  defp builtin_model(opts, model) do
+    cond do
+      opts[:kind] == :builtin -> {:ok, WeGoNext.Analysis.Provider.default_model()}
+      model in Analysis.models() -> {:ok, model}
+      true -> {:error, "Choose a model for this guided question."}
+    end
+  end
+
+  defp ask(socket, scope, text, model, extra \\ []) do
+    opts =
+      Application.get_env(:we_go_next, :analysis_question_options, [])
+      |> Keyword.merge(extra)
+      |> Keyword.put(:parent_question_id, socket.assigns.page.parent)
 
     case Analysis.ask(scope, text, Keyword.merge(opts, model: model, subscribe: true)) do
       {:ok, question, _pid} ->
@@ -128,8 +225,25 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
     {:ok, state, page, [:restore]} =
       PageState.step(socket.assigns.page_state, :snapshot, %{
         socket.assigns.page
-        | input: %{log: log, question: question}
+        | input: %{log: log, question: question, scope: socket.assigns.scope_key}
       })
+
+    assign(socket,
+      page_state: state,
+      page: page,
+      review: AnswerReview.load(question),
+      verdict_message:
+        if(
+          socket.assigns.page.question && question &&
+            socket.assigns.page.question.id == question.id,
+          do: socket.assigns.verdict_message
+        )
+    )
+  end
+
+  defp page_event(socket, event, input) do
+    {:ok, state, page, _} =
+      PageState.step(socket.assigns.page_state, event, %{socket.assigns.page | input: input})
 
     assign(socket, page_state: state, page: page)
   end
@@ -155,8 +269,7 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
   defp select_log(logs, id), do: Enum.find(logs, &(to_string(&1.id) == id))
 
-  defp questions_at(questions, scopes, key),
-    do: Enum.filter(questions, &(Page.scope_key(&1, scopes) == key))
+  defp questions_at(questions, scopes, key), do: Page.tree(questions, scopes, key)
 
   defp selected?(nil, _), do: false
   defp selected?(question, id), do: question.id == id
@@ -178,6 +291,12 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
 
   @impl true
   def render(assigns) do
+    assigns =
+      assigns
+      |> assign(:builtin, BuiltInQuestions.fetch(assigns.page.choice))
+      |> assign(:lineage, Page.lineage(assigns.questions, assigns.page.question))
+      |> assign(:follow_up_parent, Enum.find(assigns.questions, &(&1.id == assigns.page.parent)))
+
     ~H"""
     <header class="mb-8 flex flex-wrap items-center justify-between gap-4">
       <h1 class="text-2xl font-bold text-wow-gold">Analysis</h1>
@@ -211,9 +330,9 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
             class={["my-1 block break-words rounded-md px-2 py-2 text-sm hover:bg-zinc-700/60", @scope_key == scope.key && is_nil(@page.question) && "bg-zinc-700/60 text-zinc-100", "text-zinc-300"]}>
             {scope.label}
           </.link>
-          <.link :for={question <- questions_at(@questions, @scopes, scope.key)}
+          <.link :for={{question, depth} <- questions_at(@questions, @scopes, scope.key)}
             id={"question-#{question.id}"} patch={~p"/analysis?#{%{log: @log.id, question: question.id}}"}
-            title={question.text}
+            title={question.text} data-parent-question={question.parent_question_id} data-question-depth={depth} style={"margin-left: #{8 + min(depth, 4) * 10}px"}
             aria-current={if selected?(@page.question, question.id), do: "true", else: "false"}
             class={["ml-2 mb-1 block break-words rounded-md border-l-2 px-3 py-2 text-sm hover:bg-zinc-700/60", if(selected?(@page.question, question.id), do: "border-blue-400 bg-zinc-700/60 text-zinc-100", else: "border-zinc-600 text-zinc-400")] }>
             <span class="line-clamp-3">{question.text}</span>
@@ -223,6 +342,10 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
         <p :if={@questions == []} class="px-2 py-4 text-xs leading-5 text-zinc-500">No questions yet. Select a scope, then ask your first question.</p>
       </aside>
       <div class="min-w-0 space-y-6">
+        <nav id="analysis-breadcrumb" aria-label="Analysis breadcrumb" class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-zinc-400">
+          <span :for={scope <- Page.scope_path(@scopes, @scope_key)} class="flex min-w-0 max-w-full items-center gap-2"><span :if={scope.key != "night"} aria-hidden="true">/</span><.link patch={~p"/analysis?#{%{log: @log.id, scope: scope.key}}"} title={scope.label} class="min-w-0 max-w-48 truncate text-blue-400">{if scope.key == "night", do: CombatLogFile.raid_night_name(@log), else: scope.label}</.link></span>
+          <span :for={question <- @lineage} class="flex min-w-0 max-w-full items-center gap-2"><span aria-hidden="true">/</span><.link patch={~p"/analysis?#{%{log: @log.id, question: question.id}}"} aria-current={if selected?(@page.question, question.id), do: "page"} title={question.text} class="min-w-0 max-w-48 truncate text-blue-400">{question.text}</.link></span>
+        </nav>
         <section :if={@page.question} id="selected-question" class="min-w-0 rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
           <p class="mb-2 break-words text-xs font-medium uppercase tracking-wide text-zinc-400">{scope_label(@scopes, @scope_key)}</p>
           <h2 class="break-words text-xl font-semibold leading-7">{@page.question.text}</h2>
@@ -230,11 +353,12 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
             <span class="text-zinc-300">{status(@page.question.state)}</span>
             <span :if={@page.question.lifecycle["regime"] != "question"}>{count_label(@page.question.lifecycle["model_calls"] || 0, "completed request")}</span>
             <span :if={@page.question.lifecycle["regime"] == "question"}>Cost unknown · { @page.question.lifecycle["token_used"] || 0 } / { @page.question.lifecycle["cap"] } question tokens</span>
-            <span>{count_label(@page.question.lifecycle["recorded"] || 0, "evidence check")}</span>
-            <span>{@page.question.model}</span>
+            <span>{count_label(length(@review.calls), "evidence check")}</span>
+            <span>{if @page.question.lifecycle["kind"] == "builtin", do: "Built-in · no model", else: @page.question.model}</span>
           </div>
           <p :if={@page.question.error} role="alert" class="mt-4 break-words rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">{@page.question.error}</p>
-          <article id="analysis-answer" aria-label="Answer" class="mt-6 whitespace-pre-wrap break-words text-sm leading-7 text-zinc-200">{@page.text}</article>
+          <.answer_details page={@page} review={@review} page_state={@page_state} verdict_message={@verdict_message} log={@log} />
+          <button :if={@page_state == :answered} id="ask-follow-up" type="button" phx-click="follow_up" class="mt-5 rounded-lg border border-zinc-600 px-4 py-2 text-sm text-blue-400 hover:bg-zinc-700">Ask a follow-up</button>
           <p :if={@page_state == :running && @page.text == ""} class="mt-4 text-sm text-zinc-400">Checking the log. The answer will appear here as it is written.</p>
         </section>
         <section :if={is_nil(@page.question)} id="analysis-empty" class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
@@ -242,20 +366,30 @@ defmodule WeGoNextWeb.AnalysisLive.Index do
           <p class="mt-2 text-sm leading-6 text-zinc-400">Look into a wipe, compare attempts, or check a player’s mechanic mistakes. Answers can take a few minutes. Select a question in the tree to return to it.</p>
         </section>
         <section class="rounded-xl border border-zinc-700 bg-zinc-800/40 p-6">
-          <form id="ask-question" phx-submit="ask" phx-change="edit_question" class="space-y-4">
-            <div>
-              <label for="question-text" class="mb-2 block text-sm font-medium text-zinc-200">New question · {scope_label(@scopes, @scope_key)}</label>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-medium">Ask about {scope_label(@scopes, @scope_key)}</h2><button id="open-question-picker" type="button" phx-click="open_question_picker" class="text-sm text-blue-400">Choose a question</button></div>
+          <section :if={@page.picker} id="question-picker" aria-label="Choose a question" class="space-y-2">
+            <div :for={question <- BuiltInQuestions.all()} data-builtin={question.id} class="rounded-lg border border-zinc-700 p-3">
+              <button id={"builtin-#{question.id}"} type="button" phx-click="choose_question" phx-value-id={question.id} class="text-left text-sm font-medium text-blue-400">{question.title}</button>
+              <p class="mt-1 text-xs leading-5 text-zinc-400">{if BuiltInQuestions.deterministic?(question), do: "Instant Tool result · no model", else: "Guided analysis · model required"} · {Enum.join(question.scopes, ", ")}</p>
+            </div>
+            <div class="flex flex-wrap gap-4 pt-2"><button id="choose-free-text" type="button" phx-click="choose_question" phx-value-id="free_text" class="text-sm text-blue-400">Write my own question</button><button id="cancel-question-picker" type="button" phx-click="cancel_question_picker" class="text-sm text-zinc-400">Cancel</button></div>
+          </section>
+          <p :if={@follow_up_parent} id="follow-up-context" class="mb-4 break-words rounded-lg border-l-2 border-blue-500 pl-3 text-sm text-zinc-400">Follow-up to: {@follow_up_parent.text}. Scope is inherited; the prior answer is context, not new evidence.</p>
+          <form :if={!@page.picker} id="ask-question" phx-submit="ask" phx-change="edit_question" class="space-y-4">
+            <div :if={@builtin} id="builtin-selection" class="rounded-lg border border-zinc-700 p-3"><h3 class="break-words text-sm font-medium">{@builtin.title}</h3><p class="mt-2 text-sm text-zinc-400">{@builtin.note}</p><p class="mt-2 break-words text-xs text-zinc-500">{if BuiltInQuestions.deterministic?(@builtin), do: "Tool: #{@builtin.tool} · no model calls", else: "Playbook: #{@builtin.playbook} · Tools: #{Enum.join(@builtin.tools, ", ")}"}</p><input type="hidden" name="question[builtin]" value={@builtin.id} /></div>
+            <div :if={is_nil(@builtin)}>
+              <label for="question-text" class="mb-2 block text-sm font-medium text-zinc-200">{if @follow_up_parent, do: "Follow-up question", else: "New question"} · {scope_label(@scopes, @scope_key)}</label>
               <textarea id="question-text" name="question[text]" required rows="3" maxlength="12000" placeholder="What kept killing us on these pulls?" class="w-full rounded-lg border-zinc-600 bg-zinc-900 text-sm text-zinc-100 placeholder:text-zinc-500">{@question_text}</textarea>
             </div>
             <div class="flex flex-wrap items-end justify-between gap-4">
-              <div class="min-w-0 flex-1">
+              <div :if={is_nil(@builtin) || !BuiltInQuestions.deterministic?(@builtin)} class="min-w-0 flex-1">
                 <label for="question-model" class="mb-2 block text-xs text-zinc-400">Model for this question</label>
                 <select id="question-model" name="question[model]" required class="w-full rounded-lg border-zinc-600 bg-zinc-900 text-sm text-zinc-100">
                   <option value="" selected={@model == ""}>Choose a model</option>
                   <option :for={model <- Analysis.models()} value={model} selected={@model == model}>{model_label(model)}</option>
                 </select>
               </div>
-              <button type="submit" phx-disable-with="Starting…" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">Ask</button>
+              <button type="submit" phx-disable-with="Starting…" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">{if @builtin && BuiltInQuestions.deterministic?(@builtin), do: "Run", else: "Ask"}</button>
             </div>
             <p :if={@model == "gpt-6-astra"} class="text-xs text-zinc-400">Subscription · whole-question limits · cost unknown.</p>
             <p :if={@form_error} id="question-error" role="alert" class="break-words text-sm text-red-300">{@form_error}</p>
