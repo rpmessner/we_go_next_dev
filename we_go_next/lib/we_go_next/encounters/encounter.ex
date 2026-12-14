@@ -102,8 +102,11 @@ defmodule WeGoNext.Encounters.Encounter do
     start_ts = format_timestamp_for_zig(enc.start_time)
 
     events =
-      case CombatLogParser.parse_events(clf.file_path, enc.start_byte, enc.end_byte, start_ts) do
-        {:ok, evts} -> evts
+      with {:ok, path} <- WeGoNext.Bronze.LogPath.resolve(clf),
+           {:ok, evts} <-
+             CombatLogParser.parse_events(path, enc.start_byte, enc.end_byte, start_ts) do
+        evts
+      else
         {:error, _} -> []
       end
 

@@ -26,7 +26,7 @@ defmodule WeGoNext.Analysis.Tools.Discovery do
       ids = Enum.map(pulls, & &1.pull_id)
       rows = candidates(ids)
       dims = Repo.all(from(d in DimEncounter, where: d.id in ^ids)) |> Map.new(&{&1.id, &1})
-      path = ReadModel.log(session).file_path
+      path = WeGoNext.Bronze.LogPath.path_or_nil(ReadModel.log(session))
       ranked = rank(rows)
 
       Result.page_with(ranked, args, {name(), session.id}, &prepare(&1, pulls, dims, path))
@@ -125,6 +125,8 @@ defmodule WeGoNext.Analysis.Tools.Discovery do
       }
     end)
   end
+
+  defp bronze(rows, _dims, nil), do: Map.new(rows, &{&1.pull_id, {:error, :unresolved}})
 
   defp bronze(rows, dims, path) do
     rows

@@ -359,6 +359,38 @@ defmodule WeGoNext.ImporterTest do
     assert importer_source =~ "RebuildEncounter.rebuild"
   end
 
+  test "cross-root replay uses the original row and cannot reset it without a match", %{
+    dir: dir,
+    user: user
+  } do
+    name = "WoWCombatLog-112725_120000.txt"
+    old = Path.join([dir, "old", name])
+    archive = Path.join([dir, "warcraftlogsarchive", "Archive-" <> name])
+    File.mkdir_p!(Path.dirname(old))
+    File.mkdir_p!(Path.dirname(archive))
+    File.cp!(fixture_path("combat_log_base.txt"), old)
+    assert {:ok, %{file: file, new_encounters: 1}} = Importer.import_log(old, user.id)
+    File.rename!(old, archive)
+    assert {:ok, [_]} = WeGoNext.Accounts.list_combat_logs(user)
+    assert Repo.get!(CombatLogFile, file.id).file_path == old
+
+    assert {:ok, %{file: replay, new_encounters: 1, medallion_results: [{:ok, _}]}} =
+             Importer.import_log(old, user.id, force_reimport: true)
+
+    assert replay.file_path == old
+    assert Repo.one!(DimEncounter).source_file_path == old
+    assert {:ok, %{file: same}} = Importer.import_log(archive, user.id)
+    assert same.id == file.id
+    live = Path.join(dir, name)
+    File.cp!(archive, live)
+    assert {:error, :ambiguous} = Importer.import_log(live, user.id)
+    assert Repo.aggregate(CombatLogFile, :count) == 1
+    File.rm!(live)
+    File.rm!(archive)
+    assert {:error, :missing} = Importer.import_log(old, user.id, force_reimport: true)
+    assert Repo.one!(EncounterRecord).combat_log_file_id == file.id
+  end
+
   test "import_log reconciles live log moved to archive and continues from preserved byte", %{
     dir: dir,
     user: user

@@ -32,6 +32,33 @@ defmodule WeGoNext.FileWatcherTest do
     {:ok, dir: dir, user: user}
   end
 
+  test "rotation looks in Logs when the previous live file resolves to a moved archive", %{
+    dir: dir,
+    user: user
+  } do
+    name = "WoWCombatLog-112725_120000.txt"
+    archive = Path.join([dir, "warcraftlogsarchive", "Archive-" <> name])
+    File.mkdir_p!(Path.dirname(archive))
+    File.write!(archive, "previous")
+    {:ok, attrs} = CombatLogFile.attrs_from_file(archive, user.id)
+
+    file =
+      Repo.insert!(
+        CombatLogFile.changeset(%CombatLogFile{}, %{
+          attrs
+          | source: :live,
+            file_path: "/old/" <> name
+        })
+      )
+
+    Phoenix.PubSub.subscribe(WeGoNext.PubSub, "encounters")
+    assert :ok = FileWatcher.watch(file)
+    next = Path.join(dir, "WoWCombatLog-112825_120000.txt")
+    File.write!(next, "")
+    send(FileWatcher, :poll)
+    assert_receive {:log_rotated, %{file_path: ^next}, 0}, 2000
+  end
+
   test "a stale sync result cannot replace a newly watched log", %{dir: dir, user: user} do
     first = insert_live_log!(user, Path.join(dir, "WoWCombatLog-112725_120000.txt"))
     FileWatcher.watch(first)

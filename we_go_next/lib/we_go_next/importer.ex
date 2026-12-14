@@ -7,7 +7,7 @@ defmodule WeGoNext.Importer do
 
   alias WeGoNext.{Repo, CombatLogFile, Encounter, CombatLogParser, Silver}
   alias WeGoNext.Encounters.Encounter, as: EncounterRecord
-  alias WeGoNext.Bronze.CombatLogReconciler
+  alias WeGoNext.Bronze.{CombatLogReconciler, LogPath}
   alias WeGoNext.Gold.{DimEncounter, RebuildEncounter}
   import Ecto.Query
   require Logger
@@ -33,8 +33,10 @@ defmodule WeGoNext.Importer do
   end
 
   defp import_fresh_file(clf, event, opts) do
-    fresh = if event == :reimport, do: reset_for_reimport(clf), else: clf
-    do_import(fresh, opts)
+    with {:ok, file, path} <- ensure_importable_file(clf) do
+      fresh = if event == :reimport, do: reset_for_reimport(file), else: file
+      do_import_existing_file(fresh, path, opts)
+    end
   end
 
   defp reset_for_reimport(clf) do
@@ -147,7 +149,17 @@ defmodule WeGoNext.Importer do
 
   defp sync_fresh_file(clf) do
     if sync_needed?(clf) do
-      do_import(clf)
+      case import_fresh_file(clf, :sync, []) do
+        {:error, :missing} ->
+          Logger.warning(
+            "Skipping missing combat log #{clf.file_path}; no archived replacement found"
+          )
+
+          {:ok, %{file: clf, new_encounters: 0}}
+
+        result ->
+          result
+      end
     else
       {:ok, %{file: clf, new_encounters: 0, medallion_results: []}}
     end
@@ -157,6 +169,7 @@ defmodule WeGoNext.Importer do
     case Repo.get_by(CombatLogFile, file_path: file_path) do
       nil ->
         with {:ok, nil} <- CombatLogReconciler.reconcile_archive_move(file_path, user_id),
+             {:ok, nil} <- LogPath.existing(file_path, user_id),
              {:ok, attrs} <- CombatLogFile.attrs_from_file(file_path, user_id) do
           %CombatLogFile{}
           |> CombatLogFile.changeset(attrs)
@@ -168,16 +181,6 @@ defmodule WeGoNext.Importer do
 
       existing ->
         {:ok, existing}
-    end
-  end
-
-  defp do_import(%CombatLogFile{} = clf, opts \\ []) do
-    case ensure_importable_file(clf) do
-      {:ok, %CombatLogFile{} = importable_clf} ->
-        do_import_existing_file(importable_clf, opts)
-
-      {:skip, %CombatLogFile{} = skipped_clf} ->
-        {:ok, %{file: skipped_clf, new_encounters: 0}}
     end
   end
 
@@ -193,12 +196,12 @@ defmodule WeGoNext.Importer do
     )
   end
 
-  defp do_import_existing_file(%CombatLogFile{} = clf, opts) do
+  defp do_import_existing_file(%CombatLogFile{} = clf, path, opts) do
     start_byte = clf.reparse_from_byte || clf.last_parsed_byte || 0
 
     progress_topic = Keyword.get(opts, :progress_topic)
 
-    case CombatLogParser.scan_boundaries(clf.file_path, start_byte) do
+    case CombatLogParser.scan_boundaries(path, start_byte) do
       {:ok, boundaries, end_byte} ->
         boundaries = Enum.filter(boundaries, &importable_boundary?(&1, clf))
         parsed_end_byte = completed_boundary_end_byte(boundaries, start_byte)
@@ -207,7 +210,7 @@ defmodule WeGoNext.Importer do
           boundaries
           |> Enum.with_index(1)
           |> Enum.map(fn {boundary, idx} ->
-            result = insert_or_fetch_encounter_from_boundary(boundary, clf)
+            result = insert_or_fetch_encounter_from_boundary(boundary, clf, path)
 
             # Broadcast progress
             broadcast_import_progress(progress_topic, boundary.end_byte, end_byte, idx)
@@ -231,9 +234,9 @@ defmodule WeGoNext.Importer do
         # current logs may contain flushed lines for an in-progress pull without
         # an ENCOUNTER_END yet, and advancing into those bytes would make the
         # later completed pull invisible to incremental imports.
-        {:ok, updated_clf} = update_file_progress(clf, parsed_end_byte)
+        {:ok, updated_clf} = update_file_progress(clf, path, parsed_end_byte)
 
-        medallion_results = run_medallion_imports(pending_encounters, updated_clf, opts)
+        medallion_results = run_medallion_imports(pending_encounters, updated_clf, path, opts)
         updated_clf = finish_reparse(updated_clf, parsed_end_byte)
 
         broadcast_pipeline(
@@ -264,27 +267,11 @@ defmodule WeGoNext.Importer do
   defp finish_reparse(clf, _end_byte), do: clf
 
   defp ensure_importable_file(%CombatLogFile{} = clf) do
-    if File.regular?(clf.file_path) do
-      CombatLogFile.refresh_fingerprint(clf)
-    else
-      case CombatLogReconciler.reconcile_missing_file(clf) do
-        {:ok, %CombatLogFile{} = reconciled_clf} ->
-          {:ok, reconciled_clf}
-
-        {:ok, nil} ->
-          Logger.warning(
-            "Skipping missing combat log #{clf.file_path}; no archived replacement found"
-          )
-
-          {:skip, clf}
-
-        {:error, reason} ->
-          Logger.warning(
-            "Skipping missing combat log #{clf.file_path}; archive reconciliation failed: #{inspect(reason)}"
-          )
-
-          {:skip, clf}
-      end
+    with {:ok, reconciled} <- CombatLogReconciler.reconcile_missing_file(clf),
+         file = reconciled || clf,
+         {:ok, path} <- LogPath.resolve(file),
+         {:ok, refreshed} <- CombatLogFile.refresh_fingerprint(file, path) do
+      {:ok, refreshed, path}
     end
   end
 
@@ -318,7 +305,7 @@ defmodule WeGoNext.Importer do
     )
   end
 
-  defp run_medallion_imports(encounters, %CombatLogFile{} = clf, opts) do
+  defp run_medallion_imports(encounters, %CombatLogFile{} = clf, path, opts) do
     Enum.map(encounters, fn encounter ->
       meta = pipeline_meta(encounter)
 
@@ -331,7 +318,7 @@ defmodule WeGoNext.Importer do
 
       broadcast_pipeline(clf.id, event, meta)
 
-      case run_medallion_import(encounter, clf, opts) do
+      case run_medallion_import(encounter, clf, path, opts) do
         {:ok, _result} = ok ->
           encounter
           |> Ecto.Changeset.change(medallion_state: "complete", medallion_error: nil)
@@ -356,10 +343,10 @@ defmodule WeGoNext.Importer do
     end)
   end
 
-  defp run_medallion_import(%EncounterRecord{} = encounter, %CombatLogFile{} = clf, opts) do
+  defp run_medallion_import(%EncounterRecord{} = encounter, %CombatLogFile{} = clf, path, opts) do
     meta = pipeline_meta(encounter)
 
-    with {:ok, events} <- parse_events_for_encounter(clf, encounter),
+    with {:ok, events} <- parse_events_for_encounter(path, encounter),
          {:ok, dim_encounter} <- get_or_create_dim_encounter(encounter, clf),
          {:ok, %{counts: silver_counts}} <-
            Silver.project_and_persist(dim_encounter, events: events),
@@ -395,9 +382,9 @@ defmodule WeGoNext.Importer do
     |> Keyword.take([:generate_document])
   end
 
-  defp parse_events_for_encounter(%CombatLogFile{} = clf, %EncounterRecord{} = encounter) do
+  defp parse_events_for_encounter(path, %EncounterRecord{} = encounter) do
     CombatLogParser.parse_events(
-      clf.file_path,
+      path,
       encounter.start_byte,
       encounter.end_byte,
       format_timestamp(encounter.start_time)
@@ -452,7 +439,7 @@ defmodule WeGoNext.Importer do
     }
   end
 
-  defp insert_or_fetch_encounter_from_boundary(boundary, clf) do
+  defp insert_or_fetch_encounter_from_boundary(boundary, clf, path) do
     now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
 
     # Parse the start timestamp to get a NaiveDateTime for the encounter record
@@ -490,7 +477,7 @@ defmodule WeGoNext.Importer do
       )
 
     # Update last_parsed_byte after each encounter
-    update_file_progress(clf, boundary.end_byte)
+    update_file_progress(clf, path, boundary.end_byte)
 
     encounter = fetch_encounter_for_boundary!(clf.id, start_time)
 
@@ -562,12 +549,12 @@ defmodule WeGoNext.Importer do
 
   defp detect_reset?(_), do: false
 
-  defp update_file_progress(%CombatLogFile{} = clf, end_byte) do
+  defp update_file_progress(%CombatLogFile{} = clf, path, end_byte) do
     # Get updated file stats for mtime only
     # IMPORTANT: Use end_byte as file_size, not current disk size!
     # This avoids a race condition where WoW writes more data between
     # parsing and this update, causing us to skip content.
-    {:ok, %{mtime: mtime}} = File.stat(clf.file_path)
+    {:ok, %{mtime: mtime}} = File.stat(path)
 
     mtime_dt =
       NaiveDateTime.from_erl!(mtime)

@@ -46,7 +46,7 @@ defmodule WeGoNextWeb.EncounterLive.Index do
 
     imported_logs = list_imported_logs(user.id)
 
-    selector_logs = selector_logs(log_files, imported_logs)
+    selector_logs = selector_logs(log_files, imported_logs, user.wow_logs_path)
     displayed_log = ensure_displayed_log(imported_logs)
     filter_log_id = if displayed_log, do: displayed_log.id, else: :all
 
@@ -406,18 +406,23 @@ defmodule WeGoNextWeb.EncounterLive.Index do
     assign(
       socket,
       :selector_logs,
-      selector_logs(socket.assigns.log_files, socket.assigns.imported_logs)
+      selector_logs(
+        socket.assigns.log_files,
+        socket.assigns.imported_logs,
+        socket.assigns.user.wow_logs_path
+      )
     )
   end
 
-  defp selector_logs(log_files, imported_logs) do
-    imported_paths = MapSet.new(imported_logs, & &1.file_path)
-
+  defp selector_logs(log_files, imported_logs, folder) do
     imported_options =
       Enum.map(imported_logs, fn log ->
+        resolution = WeGoNext.Bronze.LogPath.resolve(log, folder)
+        # Keep the option value keyed to provenance for selection and gold joins.
         %{
           full_path: log.file_path,
-          filename: Path.basename(log.file_path),
+          resolution: resolution,
+          filename: selector_filename(log, resolution),
           imported: true,
           filename_datetime: CombatLogFile.filename_datetime(log.file_path),
           encounter_count: log.encounter_count,
@@ -425,13 +430,30 @@ defmodule WeGoNextWeb.EncounterLive.Index do
         }
       end)
 
+    imported_paths =
+      Enum.reduce(imported_options, MapSet.new(), fn log, paths ->
+        paths |> MapSet.put({:ok, log.full_path}) |> MapSet.put(log.resolution)
+      end)
+
     discovered_options =
       log_files
-      |> Enum.reject(&MapSet.member?(imported_paths, &1.full_path))
+      |> Enum.reject(&MapSet.member?(imported_paths, {:ok, &1.full_path}))
       |> Enum.map(&Map.put(&1, :imported, false))
 
     (imported_options ++ discovered_options)
     |> Enum.sort_by(&selector_log_order_key/1, :desc)
+  end
+
+  defp selector_filename(_log, {:ok, path}), do: Path.basename(path)
+
+  defp selector_filename(log, {:error, reason}) do
+    label = %{
+      missing: "File missing",
+      ambiguous: "Multiple matches",
+      identity_mismatch: "File mismatch"
+    }
+
+    "#{Path.basename(log.file_path)} — #{label[reason]}"
   end
 
   defp selector_log_order_key(log) do
@@ -565,6 +587,10 @@ defmodule WeGoNextWeb.EncounterLive.Index do
     |> select([clf, e], %{
       id: clf.id,
       file_path: clf.file_path,
+      file_size: clf.file_size,
+      last_parsed_byte: clf.last_parsed_byte,
+      head_sha256: clf.head_sha256,
+      head_bytes: clf.head_bytes,
       last_parsed_at: clf.last_parsed_at,
       encounter_count: count(e.id),
       first_encounter_start_at: min(e.start_time),

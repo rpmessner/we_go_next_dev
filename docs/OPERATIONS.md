@@ -39,6 +39,21 @@ Only completed boss pulls advance the cursor, so trailing skipped records may
 be scanned and logged again on later syncs. This preserves an earlier open pull
 until its end arrives.
 
+### Check moved logs
+
+After moving logs, save the new Logs folder in Settings. From `we_go_next/`, run
+`mix wgn.log_paths`. It reports unresolved row IDs, reasons and original paths,
+then a count. It does not start the watcher or change the catalog.
+
+- `missing`: check the folder and its `warcraftlogsarchive/` subfolder.
+- `identity_mismatch`: the filename matches but the saved fingerprint does not.
+  Without a usable fingerprint, the replacement must match the recorded size.
+- `ambiguous`: more than one copy matches. Keep only one matching copy in the search paths.
+
+The picker shows a resolved log once. Re-import uses that file but keeps the
+original catalog path. The existing live-to-archive reconciliation below still
+updates a missing live log moved into **its own** Logs folder's archive.
+
 ### Live/archive fingerprints
 
 `combat_log_files.head_bytes` records the actual fingerprint sample length.
