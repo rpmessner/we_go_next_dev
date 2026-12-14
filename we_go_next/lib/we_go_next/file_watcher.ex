@@ -263,7 +263,7 @@ defmodule WeGoNext.FileWatcher do
     %{
       data
       | clf: clf,
-        logs_dir: Path.dirname(path),
+        logs_dir: logs_directory(path),
         user_id: clf.user_id,
         known_files: nil,
         signature: signature(path),
@@ -329,7 +329,7 @@ defmodule WeGoNext.FileWatcher do
     %{
       data
       | clf: clf,
-        logs_dir: Path.dirname(data.activity_path || clf.file_path),
+        logs_dir: logs_directory(data.activity_path || clf.file_path),
         user_id: clf.user_id,
         known_files: nil,
         retry_at: nil
@@ -364,6 +364,12 @@ defmodule WeGoNext.FileWatcher do
     poll = if data.poll_ms == false, do: :infinity, else: max(data.poll_at - now(), 0)
     idle = max(data.idle_ms - (now() - data.last_write), 0)
     [{{:timeout, :poll}, poll, :poll}, {{:timeout, :idle}, idle, :expire}]
+  end
+
+  # A relocated live row may resolve to an archive. Rotation still happens in Logs.
+  defp logs_directory(path) do
+    dir = Path.dirname(path)
+    if Path.basename(dir) == "warcraftlogsarchive", do: Path.dirname(dir), else: dir
   end
 
   defp observe_write(%{activity_path: nil} = data), do: data

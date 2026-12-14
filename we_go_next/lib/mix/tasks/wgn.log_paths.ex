@@ -19,7 +19,9 @@ defmodule Mix.Tasks.Wgn.LogPaths do
           join: u in assoc(l, :user),
           order_by: l.id,
           select: {l, u.wow_logs_path}
-        ), log: false)
+        ),
+        log: false
+      )
 
     resolved =
       Enum.count(logs, fn {log, folder} ->
