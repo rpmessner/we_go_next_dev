@@ -36,7 +36,7 @@ defmodule WeGoNext.Integration.Pages.AnalysisEntryPage do
 
   def assert_preview(session, text), do: assert_has(session, css("#dock-answer", text: text))
   def assert_full(session, text), do: assert_has(session, css("#selected-question", text: text))
-  def assert_closed(session), do: refute_has(session, css("#analysis-dock"))
+  def assert_closed(session), do: assert_has(session, css("#analysis-dock", count: 0))
 
   def both_sizes(session, name, focus \\ nil) do
     for {size, resize} <- [{"desktop", &AnalysisPage.desktop/1}, {"390", &AnalysisPage.mobile/1}] do

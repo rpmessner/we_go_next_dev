@@ -259,8 +259,8 @@ defmodule WeGoNext.Integration.Pages.AnalysisPage do
       |> assert_no_overflow()
       |> screenshot("follow_up_#{size}_picker")
       |> cancel_picker()
+      |> assert_has(css("#follow-up-context", count: 0))
       |> assert_has(css("#analysis-checked"))
-      |> refute_has(css("#follow-up-context"))
       |> focus_answer()
       |> screenshot("follow_up_#{size}_cancelled")
     end
