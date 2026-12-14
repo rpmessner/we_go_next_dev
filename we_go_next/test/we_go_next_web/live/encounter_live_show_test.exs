@@ -485,7 +485,9 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
 
     assert html =~ "Stale Encounter Document"
     assert html =~ ~r/generated with derivation version\s*<span class="font-mono">2<\/span>/
-    assert html =~ ~r/app expects\s*<span class="font-mono">3<\/span>/
+
+    assert html =~
+             ~r/app expects\s*<span class="font-mono">#{Documents.current_derivation_version()}<\/span>/
   end
 
   test "local encounter detail has no upload controls or public report link", %{conn: conn} do
@@ -909,6 +911,8 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
         schema_version: 1,
         generated_at: "2026-07-08T20:10:00Z",
         derivation_version: Documents.current_derivation_version(),
+        silver_interrupt_derivation_version:
+          WeGoNext.Silver.InterruptOpportunity.current_version(),
         silver_death_derivation_version: DeathDerivation.current_version(),
         failure_derivation_version: Documents.current_derivation_version(),
         wipe_cause_derivation_version: WeGoNext.Gold.FactWipeCause.current_version(),

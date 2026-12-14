@@ -72,7 +72,7 @@ Deaths, debuff applications, and interrupt opportunities are already stored at e
 
 Before adding another event-grain silver table, name the downstream workflow and confirm that aggregate silver, existing event-like tables, or reparsing bronze logs would not be sufficient. If volume becomes a problem, tighten event-grain damage storage before expanding it: likely by NPC-source filtering, tank-melee exclusion, curated rule spell scoping, partitioning, or retention.
 
-Known semantics gap: `silver.interrupt_opportunity` currently treats every NPC `SPELL_CAST_SUCCESS` as `success = false`. That is an observed cast, not necessarily a confirmed missed interrupt opportunity. Until task `#61` lands, UI labels and gold builders should avoid presenting these rows as authoritative missed interrupts.
+`silver.interrupt_opportunity` records observed player kicks and watched hostile cast completions. A kick consumes its matching NPC/spell start. A completion counts as a miss only with `cast_started_ms` and a required interrupt rule selected for that pull; other completions are non-actionable. Reimport old logs before rebuilding facts and documents: a gold rebuild cannot recover missing starts.
 
 ### Gold
 
@@ -391,5 +391,5 @@ The next medallion work should prioritize:
 - observed mechanics previews over current imported logs,
 - code-defined raid mechanic catalogs synced into editable rules,
 - avoidable damage rules and rebuilt real failure facts,
-- tighter missed-interrupt silver semantics before interrupt auto-import,
+- authored interrupt rules only, never automatic promotion of source evidence,
 - additional fact semantics only when supporting silver observations exist.

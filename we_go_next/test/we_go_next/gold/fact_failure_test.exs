@@ -127,6 +127,84 @@ defmodule WeGoNext.Gold.FactFailureTest do
     refute Repo.get_by(FactFailure, criterion_dim_id: global.id)
   end
 
+  describe "real Spew Venom casts" do
+    setup %{encounter: encounter} do
+      Repo.update!(
+        Ecto.Changeset.change(encounter,
+          source_encounter_key: "spew-venom",
+          source_file_path: "interrupt_outcomes_real_slice.txt"
+        )
+      )
+
+      path = Path.expand("../../fixtures/interrupt_outcomes_real_slice.txt", __DIR__)
+
+      {:ok, events} =
+        WeGoNext.CombatLogParser.parse_events(
+          path,
+          0,
+          File.stat!(path).size,
+          "9/6/2026 11:14:15.000-4"
+        )
+
+      criterion =
+        insert_criteria!(%{
+          spell_id: 1_303_375,
+          spell_name: "Spew Venom",
+          mechanic_type: "interrupt",
+          boss_encounter_id: encounter.wow_encounter_id,
+          threshold: %{"must_interrupt" => true}
+        })
+
+      {:ok, %{projection: projection}} =
+        WeGoNext.Silver.project_and_persist(encounter, events: events ++ events)
+
+      %{rows: projection.interrupt_opportunity, criterion: criterion}
+    end
+
+    test "projects one completed window and one Kick, excluding friendly Call Lightning and duplicate events",
+         %{rows: rows} do
+      assert [
+               %{
+                 cast_started_ms: 846,
+                 opportunity_ms_into_fight: 3346,
+                 success: false,
+                 target_npc_guid: npc
+               },
+               %{
+                 cast_started_ms: 3913,
+                 opportunity_ms_into_fight: 4713,
+                 success: true,
+                 target_npc_guid: npc,
+                 interrupter_guid: "Player-3678-0E27CA8C",
+                 interrupting_spell_id: 1766,
+                 interrupted_spell_id: 1_303_375
+               }
+             ] = rows
+
+      assert String.ends_with?(npc, "00001D8341")
+    end
+
+    test "only the required completion emits one raid failure", %{
+      encounter: encounter,
+      criterion: criterion
+    } do
+      assert {:ok, %{inserted: 1}} = FactFailure.rebuild_for_encounter(encounter.id)
+      assert Repo.one!(FactFailure).failure_count == 1
+      Repo.update!(Ecto.Changeset.change(criterion, threshold: %{"must_interrupt" => false}))
+      assert {:ok, %{inserted: 0}} = FactFailure.rebuild_for_encounter(encounter.id)
+    end
+
+    test "document separates kicks, misses and non-actionable completions when coverage changes",
+         %{encounter: encounter, criterion: criterion} do
+      assert {:ok, doc} = WeGoNext.Documents.EncounterDocument.encode(encounter.id)
+      assert doc.interrupt_coverage.outcomes == %{kick: 1, miss: 1, non_actionable: 0}
+      Repo.update!(Ecto.Changeset.change(criterion, active: false))
+      assert {:ok, doc} = WeGoNext.Documents.EncounterDocument.encode(encounter.id)
+      assert doc.interrupt_coverage.outcomes == %{kick: 1, miss: 0, non_actionable: 1}
+      assert [%{total_opportunities: 1, missed_casts: 0}] = doc.interrupt_coverage.spell_coverage
+    end
+  end
+
   test "rebuild_for_encounter maps missed interrupts to the raid sentinel", %{
     encounter: encounter
   } do
@@ -334,6 +412,7 @@ defmodule WeGoNext.Gold.FactFailureTest do
       interrupted_spell_id: interrupted_spell_id,
       opportunity_ms_into_fight: opportunity_ms_into_fight,
       success: success,
+      cast_started_ms: opportunity_ms_into_fight - 500,
       interrupter_guid: if(success, do: "Player-One"),
       interrupting_spell_id: if(success, do: 1766)
     })

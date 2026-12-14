@@ -920,7 +920,10 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         <div class="rounded-lg border border-zinc-700 bg-zinc-800 p-4">
           <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Interrupt Coverage</h2>
           <p class="mt-2 text-sm text-zinc-400">
-            Successful interrupts come from combat-log interrupt events. Missed opportunities are limited to known interruptible cast windows from code-defined encounter data.
+            {Map.get(@interrupt_coverage, :explanation, "Legacy cast counts may include non-actionable completions. Reimport the log to verify misses.")}
+          </p>
+          <p :if={(get_in(@interrupt_coverage, [:outcomes, :non_actionable]) || 0) > 0} id="excluded-interrupts" class="mt-2 text-sm text-zinc-400">
+            Non-actionable completions excluded: {@interrupt_coverage.outcomes.non_actionable}
           </p>
         </div>
 
@@ -940,7 +943,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
                   <th class="px-4 py-2">Spell</th>
                   <th class="px-4 py-2 text-right">Opportunities</th>
                   <th class="px-4 py-2 text-right">Interrupted</th>
-                  <th class="px-4 py-2 text-right">Cast Successes</th>
+                  <th class="px-4 py-2 text-right">{if Map.has_key?(@interrupt_coverage, :outcomes), do: "Missed Kicks", else: "Cast Successes"}</th>
                   <th class="px-4 py-2 text-right">Targets</th>
                   <th class="px-4 py-2">Tracking</th>
                 </tr>
@@ -1332,8 +1335,8 @@ defmodule WeGoNextWeb.EncounterLive.Show do
         Death projection version:
         <span class="font-mono">{Map.get(@document, :silver_death_derivation_version) || "unknown"}</span>
         (current: <span class="font-mono">{Documents.current_death_derivation_version()}</span>).
-        Failure, wipe-cause, or silver death semantics are outdated, unknown, or incompletely rebuilt.
-        Force reimport the source log for stale silver deaths; a document-only rebuild cannot repair them.
+        Failure, wipe-cause, death or interrupt data is outdated, unknown, or incompletely rebuilt.
+        Force reimport the source log for stale silver deaths or interrupts; a document-only rebuild cannot repair them.
         Rebuild gold outputs and encounter documents together after the source data is current.
       </p>
     </section>

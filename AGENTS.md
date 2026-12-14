@@ -160,7 +160,7 @@ New patch/season mechanic source data should be handled by a later bronze/source
 ### Layer Ownership
 
 - **Bronze/log ingestion** owns raw WoW combat log files and provenance. `combat_log_files` remains the operational catalog for live and Warcraft Logs archive files.
-- **Silver** owns deterministic projections under the `silver` Postgres schema: damage taken, damage taken events, damage done, deaths, current interrupt/cast observations, debuff applications, and player info. Event-grain silver rows are allowed only for named downstream rule, classifier, fact, or UI needs; silver must not become a generic raw combat-log event warehouse. Known gap: `silver.interrupt_opportunity` is currently overbroad and should be tightened/reframed by task `#61`.
+- **Silver** owns deterministic projections under the `silver` Postgres schema: damage taken, damage taken events, damage done, deaths, current interrupt/cast observations, debuff applications, and player info. Event-grain silver rows are allowed only for named downstream rule, classifier, fact, or UI needs; silver must not become a generic raw combat-log event warehouse. `silver.interrupt_opportunity` records kicks and watched cast windows. Only a matched completion under the pull's effective required interrupt criterion is a miss.
 - **Gold** owns analytic dimensions/facts and public-safe product read models under the `gold` schema. Current fact proof: `gold.fact_failure`; known gap: the local encounter detail page is not yet fully backed by gold read models.
 - **Mechanics catalog** is authored under `WeGoNext.GameData.Raids` and synced straight into `gold.dim_mechanic_criterion`. There is one live catalog, no ruleset/activation/promotion lifecycle. The `rules.ruleset` and `rules.mechanic_criterion` tables are dropped (we-g18.10).
 
@@ -467,7 +467,7 @@ If scope pressure appears:
 
 1. Prefer real failure preview from code-defined current-tier raid mechanics.
 2. Collapse rule sync/rebuild plumbing before adding more source-data automation.
-3. Fix missed-interrupt silver semantics before trusting interrupt counts.
+3. Never infer a miss from `success = false` alone. Reimport old silver rows for cast-start evidence.
 4. Bump failure derivation stamps when fact semantics change so stale-data diagnostics can identify rows that need rebuild.
 5. Ship clear readiness diagnostics before adding more failure types.
 

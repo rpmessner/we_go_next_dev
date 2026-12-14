@@ -97,6 +97,7 @@ defmodule WeGoNext.Gold.ObservedMechanicsTest do
     insert_interrupt_opportunity!(encounter, %{
       interrupted_spell_id: 1_249_017,
       opportunity_ms_into_fight: 7_000,
+      cast_started_ms: 6_000,
       success: false
     })
 
@@ -124,8 +125,8 @@ defmodule WeGoNext.Gold.ObservedMechanicsTest do
     assert catalog_row.catalog.default_actionability == :actionable
     assert catalog_row.catalog.default_fact_eligibility == :provisional
     refute catalog_row.catalog.rule_seed_eligible
-    assert catalog_row.observed.interrupt_opportunities == 1
-    assert catalog_row.observed.missed_interrupts == 1
+    assert catalog_row.observed.interrupt_opportunities == 0
+    assert catalog_row.observed.missed_interrupts == 0
   end
 
   test "for_encounter reports invalid and missing IDs" do

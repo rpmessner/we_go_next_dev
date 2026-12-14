@@ -9,7 +9,7 @@ defmodule WeGoNext.Gold.ObservedMechanics do
 
   import Ecto.Query
 
-  alias WeGoNext.GameData.{Interrupts, Spells}
+  alias WeGoNext.GameData.Spells
   alias WeGoNext.GameData.Raids.{CurrentTier, Mechanic}
 
   alias WeGoNext.Gold.{
@@ -19,7 +19,8 @@ defmodule WeGoNext.Gold.ObservedMechanics do
   }
 
   alias WeGoNext.Repo
-  alias WeGoNext.Silver.{DamageTakenEvent, DebuffApplication, InterruptOpportunity}
+  alias WeGoNext.Gold.InterruptOutcomes
+  alias WeGoNext.Silver.{DamageTakenEvent, DebuffApplication}
 
   @type observed_row :: %{
           spell_id: integer(),
@@ -145,34 +146,28 @@ defmodule WeGoNext.Gold.ObservedMechanics do
   end
 
   defp interrupt_observations(encounter_dim_id) do
-    interrupt_spell_ids = Interrupts.spell_id_list()
+    rules = InterruptOutcomes.for_pull(encounter_dim_id)
 
-    InterruptOpportunity
-    |> where(
-      [row],
-      row.encounter_dim_id == ^encounter_dim_id and
-        row.interrupted_spell_id in ^interrupt_spell_ids
-    )
-    |> group_by([row], row.interrupted_spell_id)
-    |> select([row], %{
-      spell_id: row.interrupted_spell_id,
-      interrupt_opportunities: count(row.id),
-      successful_interrupts: fragment("count(*) FILTER (WHERE ?)", row.success),
-      missed_interrupts: fragment("count(*) FILTER (WHERE NOT ?)", row.success),
-      interrupt_target_count: count(row.target_npc_guid, :distinct),
-      first_seen_ms: min(row.opportunity_ms_into_fight),
-      last_seen_ms: max(row.opportunity_ms_into_fight)
-    })
-    |> Repo.all()
-    |> Enum.map(fn row ->
-      {row.spell_id,
+    InterruptOutcomes.observations(encounter_dim_id, rules)
+    |> Enum.group_by(& &1.interrupted_spell_id)
+    |> Enum.map(fn {spell_id, rows} ->
+      counts = InterruptOutcomes.counts(rows)
+      {first, last} = Enum.min_max(Enum.map(rows, & &1.opportunity_ms_into_fight))
+
+      targets =
+        for row <- rows,
+            row.outcome != :non_actionable,
+            into: MapSet.new(),
+            do: row.target_npc_guid
+
+      {spell_id,
        %{
-         interrupt_opportunities: integer_value(row.interrupt_opportunities),
-         successful_interrupts: integer_value(row.successful_interrupts),
-         missed_interrupts: integer_value(row.missed_interrupts),
-         interrupt_target_count: integer_value(row.interrupt_target_count),
-         first_seen_ms: row.first_seen_ms,
-         last_seen_ms: row.last_seen_ms
+         interrupt_opportunities: counts.kick + counts.miss,
+         successful_interrupts: counts.kick,
+         missed_interrupts: counts.miss,
+         interrupt_target_count: MapSet.size(targets),
+         first_seen_ms: first,
+         last_seen_ms: last
        }}
     end)
   end
