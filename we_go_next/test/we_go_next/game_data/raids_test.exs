@@ -36,7 +36,7 @@ defmodule WeGoNext.GameData.RaidsTest do
     assert Raids.by_slug("missing") == nil
   end
 
-  test "Forever is an empty Mainline catalog with probe-pending metadata" do
+  test "Forever records the Ragefire Chasm log header and zone without adding mechanics" do
     assert Raids.by_slug("forever") == Forever
     assert Forever in CurrentTier.raids()
     assert Forever.bosses() == []
@@ -54,9 +54,11 @@ defmodule WeGoNext.GameData.RaidsTest do
              last_observed_build: "1.60.1.69893",
              product_folder: "_forever_",
              restrictions: "Midnight",
-             current_build: nil,
+             current_build: "1.60.1",
              release_channel: nil,
-             combat_log_version: nil
+             combat_log_version: 22,
+             combat_log_project_id: 18,
+             zone_ids: [389]
            } = Forever.info()
 
     retail = Enum.reject(CurrentTier.raids(), &(&1 == Forever))

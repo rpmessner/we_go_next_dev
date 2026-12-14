@@ -17,14 +17,13 @@ defmodule WeGoNext.GameData.Raids.Forever do
       last_observed_build: "1.60.1.69893",
       product_folder: "_forever_",
       restrictions: "Midnight",
-      # Kit snapshot: 2026-09-18 (then beta in _classic_beta_). The operator
-      # confirms _forever_ now. Current build, release channel and file-log
-      # format remain unknown until Thursday's we-g3h probe; channel above
-      # identifies the catalog, not a claim about beta/live release status.
-      current_build: nil,
+      # Ragefire Chasm log, 2026-12-13. PROJECT_ID is a log header field;
+      # the kit snapshot above supplies client_project and the full build number.
+      current_build: "1.60.1",
       release_channel: nil,
-      combat_log_version: nil,
-      zone_ids: [],
+      combat_log_version: 22,
+      combat_log_project_id: 18,
+      zone_ids: [389],
       dbm_module_map_ids: []
     }
   end
