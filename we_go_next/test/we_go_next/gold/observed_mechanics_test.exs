@@ -158,6 +158,13 @@ defmodule WeGoNext.Gold.ObservedMechanicsTest do
 
     Repo.insert!(%WeGoNext.Silver.PlayerInfo{
       encounter_dim_id: encounter.id,
+      player_guid: "Player-One",
+      player_name: "__UNKNOWN_PLAYER__",
+      detected_role: "dps"
+    })
+
+    Repo.insert!(%WeGoNext.Silver.PlayerInfo{
+      encounter_dim_id: encounter.id,
       player_guid: "Player-Two",
       player_name: "Two",
       detected_role: "dps"

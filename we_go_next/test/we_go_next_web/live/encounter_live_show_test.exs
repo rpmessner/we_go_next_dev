@@ -488,9 +488,47 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
   end
 
   test "schema 2 with current derivations remains readable but stale on Mechanics", %{conn: conn} do
-    write_fixture_document!("old-mechanics", %{schema_version: 2})
+    write_fixture_document!("old-mechanics", %{
+      schema_version: 2,
+      pull_review: %{
+        damage_taken_spells: [
+          %{
+            spell_id: 101,
+            spell_name: "Blast",
+            hits: 1,
+            players_hit: 1,
+            max_hit: 100,
+            total_damage: 100
+          }
+        ]
+      },
+      observed_mechanics: %{
+        counts: %{observed_spells: 1},
+        mechanics: [
+          %{
+            spell_id: 101,
+            spell_name: "Blast",
+            boss_name: "Fixture Boss",
+            observed: %{
+              total_damage: 100,
+              damage_hits: 1,
+              debuff_applications: 0,
+              interrupt_opportunities: 0,
+              affected_players: 1,
+              debuffed_players: 0,
+              interrupt_target_count: 0
+            },
+            facts: %{failure_count: 0},
+            classification: %{key: "avoidable", label: "Avoidable", actionability: "actionable"},
+            operator: %{catalog: %{mechanic_type: "avoidable"}}
+          }
+        ]
+      }
+    })
+
     {:ok, document} = Documents.fetch_encounter("old-mechanics")
-    {:ok, _view, html} = live(conn, "/encounters/old-mechanics?tab=mechanics")
+    {:ok, view, html} = live(conn, "/encounters/old-mechanics?tab=mechanics")
+    assert has_element?(view, "#damage-spell-101", "Avoidable")
     assert html =~ "Stale Encounter Document"
     assert html =~ "Rebuild the encounter document"
     assert Documents.stale?(document)

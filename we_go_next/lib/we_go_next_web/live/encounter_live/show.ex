@@ -50,7 +50,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
          |> assign(:roster, document.roster)
          |> assign(:deaths, document.deaths)
          |> assign(:survival_usage, Map.get(document, :survival_usage) || empty_survival_usage())
-         |> assign(:pull_review, document.pull_review)
+         |> assign(:pull_review, normalize_pull_review(document))
          |> assign(:failure_preview, normalize_failure_preview(document.failure_preview))
          |> assign(:interrupt_coverage, document.interrupt_coverage)
          |> assign(:observed_mechanics, normalize_observed_mechanics(document.observed_mechanics))
@@ -1523,6 +1523,18 @@ defmodule WeGoNextWeb.EncounterLive.Show do
       get_in(failure_preview, [:operator, :diagnostics]) || []
     )
   end
+
+  # Before schema 3, only the observed spell carried the classification.
+  defp normalize_pull_review(%{schema_version: version} = document) when version in [1, 2] do
+    classifications =
+      Map.new(document.observed_mechanics.mechanics, &{&1.spell_id, Map.get(&1, :classification)})
+
+    Map.update!(document.pull_review, :damage_taken_spells, fn spells ->
+      Enum.map(spells, &Map.put_new(&1, :classification, classifications[&1.spell_id]))
+    end)
+  end
+
+  defp normalize_pull_review(document), do: document.pull_review
 
   defp normalize_observed_mechanics(observed_mechanics) do
     Map.update(observed_mechanics, :mechanics, [], fn mechanics ->

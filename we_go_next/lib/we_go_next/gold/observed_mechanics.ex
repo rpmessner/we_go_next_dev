@@ -134,7 +134,8 @@ defmodule WeGoNext.Gold.ObservedMechanics do
     |> select([d, p], %{
       spell_id: d.spell_id,
       guid: d.guid,
-      player_name: coalesce(p.player_name, max(d.name)),
+      player_name:
+        coalesce(fragment("NULLIF(?, '__UNKNOWN_PLAYER__')", p.player_name), max(d.name)),
       damage_hits: sum(d.damage_hits),
       total_damage: sum(d.total_damage),
       debuff_applications: sum(d.debuff_applications)
