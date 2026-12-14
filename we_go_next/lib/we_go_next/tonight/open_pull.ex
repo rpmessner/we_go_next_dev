@@ -2,18 +2,17 @@ defmodule WeGoNext.Tonight.OpenPull do
   @moduledoc "Reads only uncommitted boundary metadata; never advances the ingest offset."
 
   def read(file) do
-    case File.open(file.file_path, [:read, :binary]) do
-      {:ok, io} ->
-        try do
-          offset = file.last_parsed_byte || 0
-          {:ok, _} = :file.position(io, offset)
-          io |> IO.binstream(:line) |> Enum.reduce({nil, offset}, &line/2) |> elem(0)
-        after
-          File.close(io)
-        end
-
-      {:error, _} ->
-        nil
+    with {:ok, path} <- WeGoNext.Bronze.LogPath.resolve(file),
+         {:ok, io} <- File.open(path, [:read, :binary]) do
+      try do
+        offset = file.last_parsed_byte || 0
+        {:ok, _} = :file.position(io, offset)
+        io |> IO.binstream(:line) |> Enum.reduce({nil, offset}, &line/2) |> elem(0)
+      after
+        File.close(io)
+      end
+    else
+      {:error, _} -> nil
     end
   end
 

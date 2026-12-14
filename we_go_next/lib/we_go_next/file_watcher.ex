@@ -257,16 +257,17 @@ defmodule WeGoNext.FileWatcher do
   defp effect(:select, data) do
     data = data |> observe_write() |> forget_task()
     clf = data.candidate
+    path = WeGoNext.Bronze.LogPath.path_or_nil(clf) || clf.file_path
     last_write = if data.clf && data.clf.id == clf.id, do: data.last_write, else: now()
 
     %{
       data
       | clf: clf,
-        logs_dir: Path.dirname(clf.file_path),
+        logs_dir: Path.dirname(path),
         user_id: clf.user_id,
         known_files: nil,
-        signature: signature(clf.file_path),
-        activity_path: clf.file_path,
+        signature: signature(path),
+        activity_path: path,
         last_write: last_write,
         retry_at: nil
     }
@@ -328,7 +329,7 @@ defmodule WeGoNext.FileWatcher do
     %{
       data
       | clf: clf,
-        logs_dir: Path.dirname(clf.file_path),
+        logs_dir: Path.dirname(data.activity_path || clf.file_path),
         user_id: clf.user_id,
         known_files: nil,
         retry_at: nil

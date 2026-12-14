@@ -123,7 +123,7 @@ defmodule WeGoNext.CombatLogFile do
   Returns true if file size or mtime has changed.
   """
   def has_new_content?(%__MODULE__{} = clf) do
-    case File.stat(clf.file_path) do
+    case WeGoNext.Bronze.LogPath.stat(clf) do
       {:ok, %{size: size, mtime: mtime}} ->
         mtime_dt = NaiveDateTime.from_erl!(mtime) |> DateTime.from_naive!("Etc/UTC")
         size > clf.file_size or DateTime.compare(mtime_dt, clf.file_mtime) == :gt
@@ -138,7 +138,7 @@ defmodule WeGoNext.CombatLogFile do
   Returns true if we've started parsing but haven't reached the end of the file.
   """
   def partially_imported?(%__MODULE__{} = clf) do
-    case File.stat(clf.file_path) do
+    case WeGoNext.Bronze.LogPath.stat(clf) do
       {:ok, %{size: disk_size}} ->
         parsed = clf.last_parsed_byte || 0
         # Partially imported if we've parsed something but not everything
@@ -153,7 +153,7 @@ defmodule WeGoNext.CombatLogFile do
   Checks if the log file has been fully imported up to current disk size.
   """
   def fully_imported?(%__MODULE__{} = clf) do
-    case File.stat(clf.file_path) do
+    case WeGoNext.Bronze.LogPath.stat(clf) do
       {:ok, %{size: disk_size}} ->
         parsed = clf.last_parsed_byte || 0
         parsed >= disk_size
@@ -191,15 +191,19 @@ defmodule WeGoNext.CombatLogFile do
 
   @doc "Refreshes an empty/short head under the ingest writer lock; full and unknown legacy heads stay fixed."
   def refresh_fingerprint(%__MODULE__{} = file) do
-    state = FingerprintLifecycle.state(file)
-    {:ok, _, _, effects} = FingerprintLifecycle.step(state, :refresh, %{head_bytes: nil})
-    refresh_fingerprint(effects, state, file)
+    with {:ok, path} <- WeGoNext.Bronze.LogPath.resolve(file), do: refresh_fingerprint(file, path)
   end
 
-  defp refresh_fingerprint([], _state, file), do: {:ok, file}
+  def refresh_fingerprint(%__MODULE__{} = file, path) do
+    state = FingerprintLifecycle.state(file)
+    {:ok, _, _, effects} = FingerprintLifecycle.step(state, :refresh, %{head_bytes: nil})
+    refresh_fingerprint(effects, state, file, path)
+  end
 
-  defp refresh_fingerprint([:read_head], state, file) do
-    with {:ok, head} <- FileFingerprint.read(file.file_path),
+  defp refresh_fingerprint([], _state, file, _path), do: {:ok, file}
+
+  defp refresh_fingerprint([:read_head], state, file, path) do
+    with {:ok, head} <- FileFingerprint.read(path),
          {:ok, _, _, [:store]} <- FingerprintLifecycle.step(state, :refresh, head) do
       update_file_identity(file, head)
     end

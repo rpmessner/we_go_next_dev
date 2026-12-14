@@ -136,7 +136,7 @@ defmodule WeGoNext.EncounterStore do
   def current_log_path do
     case current_combat_log_file() do
       nil -> nil
-      clf -> clf.file_path
+      clf -> WeGoNext.Bronze.LogPath.path_or_nil(clf)
     end
   end
 

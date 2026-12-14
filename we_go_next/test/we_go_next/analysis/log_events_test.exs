@@ -80,6 +80,28 @@ defmodule WeGoNext.Analysis.LogEventsTest do
     end
   end
 
+  @tag :tmp_dir
+  test "reads the archived slice without changing provenance", %{
+    tmp_dir: dir,
+    path: path,
+    log: log,
+    dim: dim,
+    context: context
+  } do
+    archive = Path.join([dir, "warcraftlogsarchive", "Archive-" <> Path.basename(path)])
+    File.mkdir_p!(Path.dirname(archive))
+    File.cp!(path, archive)
+    File.rm!(path)
+    user = Repo.get!(WeGoNext.Accounts.User, log.user_id)
+    Repo.update!(Ecto.Changeset.change(user, wow_logs_path: dir))
+    Repo.update!(Ecto.Changeset.change(log, file_size: File.stat!(archive).size))
+
+    args = %{"pull" => dim.id, "filters" => %{"spell_ids" => [6262]}}
+    assert {:ok, result} = LogEvents.run(args, context)
+    assert Enum.any?(result.data, &(&1.type == "SPELL_HEAL"))
+    assert Repo.get!(CombatLogFile, log.id).file_path == path
+  end
+
   test "log_events is an enabled Tool" do
     assert WeGoNext.Analysis.Registry.fetch("log_events") == LogEvents
   end

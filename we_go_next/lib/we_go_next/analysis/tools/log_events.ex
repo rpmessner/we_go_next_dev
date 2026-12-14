@@ -61,7 +61,8 @@ defmodule WeGoNext.Analysis.Tools.LogEvents do
          :ok <- valid_range(dim),
          filters = native_filters(args["filters"]),
          :ok <- selective(filters, dim),
-         path = ReadModel.log(context).file_path,
+         log = ReadModel.log(context),
+         {:ok, path} <- log_path(log),
          {:ok, origin} <- origin(path, dim),
          {:ok, events} <- parse(path, dim, origin, filters) do
       rows =
@@ -76,6 +77,13 @@ defmodule WeGoNext.Analysis.Tools.LogEvents do
         end)
 
       Result.page(rows, args, {name(), context.id})
+    end
+  end
+
+  defp log_path(log) do
+    case WeGoNext.Bronze.LogPath.resolve(log) do
+      {:ok, path} -> {:ok, path}
+      {:error, reason} -> {:error, "Cannot read combat log #{log.file_path}: #{reason}"}
     end
   end
 

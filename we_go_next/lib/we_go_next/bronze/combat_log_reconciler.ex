@@ -42,6 +42,7 @@ defmodule WeGoNext.Bronze.CombatLogReconciler do
     with {:ok, :missing} <- missing_file(combat_log_file.file_path),
          %User{wow_logs_path: base_path} when is_binary(base_path) <-
            Repo.get(User, combat_log_file.user_id),
+         true <- Path.dirname(combat_log_file.file_path) == base_path,
          archive_path <- archive_path_for(base_path, combat_log_file.file_path),
          true <- File.regular?(archive_path) do
       reconcile_archive_move(archive_path, combat_log_file.user_id)
@@ -55,13 +56,16 @@ defmodule WeGoNext.Bronze.CombatLogReconciler do
 
   defp matching_live_file(archive_path, user_id, archive_attrs) do
     archive_suffix = archive_suffix(archive_path)
+    live_root = archive_path |> Path.dirname() |> Path.dirname()
 
     CombatLogFile
     |> where([clf], clf.user_id == ^user_id)
     |> where([clf], clf.source == :live)
     |> Repo.all()
     |> Enum.filter(
-      &(live_suffix(&1.file_path) == archive_suffix and
+      &(Path.dirname(&1.file_path) == live_root and
+          live_suffix(&1.file_path) == archive_suffix and
+          not File.regular?(&1.file_path) and
           archive_attrs.file_size >= recorded_size(&1))
     )
     |> Enum.find(&fingerprint_match?(&1, archive_attrs, archive_path))
