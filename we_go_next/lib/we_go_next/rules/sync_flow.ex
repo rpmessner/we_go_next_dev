@@ -8,7 +8,7 @@ defmodule WeGoNext.Rules.SyncFlow do
   @effects [:synced, :rebuilt, :record_failure, :reject]
   @transitions [
     {:sync, :succeeded, :rebuild_requested, :rebuild, [:synced]},
-    {:sync, :succeeded, :always, :failed, [:synced]},
+    {:sync, :succeeded, :always, :done, [:synced]},
     {:rebuild, :succeeded, :always, :done, [:rebuilt]}
   ]
   @rows @transitions ++
