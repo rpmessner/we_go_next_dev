@@ -18,7 +18,6 @@
 | idle | watch | candidate | tracking | select, reset |
 | idle | watch | always | idle |  |
 | idle | stop | always | idle_off | disable |
-| idle | expire | expired | idle_off | disable |
 | idle | expire | always | idle |  |
 | idle | sync | always | idle |  |
 | idle | rotate | always | idle |  |

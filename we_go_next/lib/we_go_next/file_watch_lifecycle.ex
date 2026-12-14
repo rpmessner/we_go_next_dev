@@ -26,13 +26,16 @@ defmodule WeGoNext.FileWatchLifecycle do
   ]
   @rows @transitions ++
           Enum.flat_map(@states, fn state ->
+            expiry =
+              if state == :idle, do: [], else: [{state, :expire, :expired, :idle_off, [:disable]}]
+
             [
               {state, :watch, :candidate, :tracking, [:select, :reset]},
               {state, :watch, :always, state, []},
-              {state, :stop, :always, :idle_off, [:disable]},
-              {state, :expire, :expired, :idle_off, [:disable]},
-              {state, :expire, :always, state, []}
+              {state, :stop, :always, :idle_off, [:disable]}
             ] ++
+              expiry ++
+              [{state, :expire, :always, state, []}] ++
               for event <- @events,
                   event not in [:watch, :stop, :expire],
                   not Enum.any?(@transitions, fn {s, e, g, _, _} ->
