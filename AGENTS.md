@@ -510,6 +510,8 @@ Treat each correctness/quality pass as a loop with a real loss function (adapted
 
 ## Testing
 
+**State tables and TLA+:** When changing `WeGoNext.StateTable` or a consumer, model or TLC config, use the `check-statecharts` skill (`.agents/skills/check-statecharts/SKILL.md`).
+
 ### Use the lowest faithful test layer
 
 Unlike the `ui-o-matic` addon — which can only get real behavior out of a live WoW client and so leans on in-game probes — everything here is testable inside the Elixir/Phoenix stack. Put each test at the cheapest layer that can faithfully assert the behavior: don't push pure logic up into a slow feature spec, and don't fake out behavior that only the full stack exercises.

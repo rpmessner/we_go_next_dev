@@ -22,6 +22,7 @@ Thumbs.db
 .claude/skills/*
 !.claude/skills/promote-analysis
 !.claude/skills/add-catalog-mechanic
+!.claude/skills/check-statecharts
 
 # Elixir (combat_log_parser has its own .gitignore)
 # But just in case:
@@ -53,6 +54,9 @@ builds/*/evidence/
 !.agents/skills/add-catalog-mechanic/
 .agents/skills/add-catalog-mechanic/*
 !.agents/skills/add-catalog-mechanic/SKILL.md
+!.agents/skills/check-statecharts/
+.agents/skills/check-statecharts/*
+!.agents/skills/check-statecharts/SKILL.md
 
 # Local agent/session tooling state
 .codex/
