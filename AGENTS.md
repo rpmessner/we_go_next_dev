@@ -323,12 +323,13 @@ mix phx.server              # Start web UI at http://localhost:4000
 mix run test_parse.exs      # CLI: Analyzes most recent combat log
 ```
 
-## Project Tracking (beads / `bd`)
+## Project Tracking (docket)
 
-Issue tracking lives **in-repo via [beads](https://github.com/steveyegge/beads) (`bd`)** since 2026-07-19 — first step toward Gas Town (`gt`, town at `~/gt`), same setup as `ui-o-matic`. The database is `.beads/` (Dolt-backed, `sync.remote` = this repo's GitHub remote, auto-export to `.beads/issues.jsonl`).
+Tickets are Markdown files in `tickets/`, managed with `docket` (prefix `we`, config in `docket.toml`) since 2026-12-13. Beads (`bd`) held them from 2026-07-19 until then; `.beads/` is gone and `bd` must not be used.
 
-- Everyday commands: `bd ready` (unblocked work), `bd list`, `bd show <id>`, `bd create`, `bd close`, `bd dep` / `bd link`, `bd children <epic>`.
-- **Initiatives are epic beads `we-i1`…`we-i7`** (plus `we-i0`, the superseded Public Gold Mirror); issues are linked to their initiative with parent-child deps. The initiative docs in `docs/initiatives/` still hold scope/rationale; beads holds exact status.
+- Everyday commands: `docket ready` (unblocked work), `docket ls`, `docket show <id>`, `docket new`, `docket close --reason`, `docket dep`, `docket tree`. Run `docket check` after edits.
+- **Initiatives are epic tickets `we-i1`…`we-i7`** (plus `we-i0`, the superseded Public Gold Mirror); issues are children of their initiative. The initiative docs in `docs/initiatives/` still hold scope/rationale; the tickets hold exact status.
+- New working documents go where `docket doc path` says (`builds/<ticket-id>/`, `notes/`, `docs/specs/`). `docs/sessions/`, `docs/historical/`, `docs/initiatives/` and `docs/research/` are legacy folders: edit existing files there, add none.
 - **Linear team `WE` is a frozen archive** (hard cutover 2026-07-19). `WE-###` ids were preserved as `we-###`; each migrated bead carries its Linear URL as `external_ref` and migration provenance in notes. For archive reads only, `scripts/linear.sh` + `LINEAR_API_KEY` still work (team `WE` id: `afac6458-4753-4e43-8cdc-05b5a0ed5052`). Never write to Linear here, and never use the `mcp__linear__*` MCP tools — they auth to a different workspace (`wow-ui-o-matic`) on top of the board being frozen.
 - **Gas City factory:** this repo is a rig of the city at `~/gc` (shared with the ui-o-matic rig); the repo-tailored pack lives in **`.gascity/`** (quality-loop formula: implement → `mix quality` exec check → evidence → adversarial review → human gate bead; the factory never merges). Roles: `wgn.triager` (labels `factory-ok`/`needs-spec` — the throughput valve), `wgn.backlog-polecat` (dispatches ONE factory-ok bead per wake), `wgn.proposer` (files `proposal` beads; humans promote), plus the stock reviewer running the adversarial pass. Provider split: reasoning roles → Claude Fable 5, implementation lane → Codex gpt-5.6-sol (presets in `~/gc/city.toml`). Orders in `.gascity/orders/` are manual-trigger until first supervised runs. The interactive shell aliases `gc` to `git commit` — always call **`command gc`**, and pass `--city ~/gc` when running from this repo. **Cockpit:** start with `scripts/cockpit.sh` (not bare `mux start`) — it pins the cockpit to the same tmux server gc agents use (`[session] socket = "default"` in `~/gc/city.toml`) so `scripts/cockpit-relinker.sh` (cockpit window 1) can link agent windows natively into slots 6+ (mayor at 6); never `gc session attach` from inside tmux — it nests clients. Airmux owns windows 1–5; the relinker is a port of ui-o-matic's — keep fixes in sync. Gotchas and go-live steps: `docs/sessions/2026-07-19_gascity-factory-setup.md` and `2026-07-19_factory-roles-and-model-split.md`.
 
@@ -481,7 +482,7 @@ If scope pressure appears:
 
 Three disciplines, not a post-hoc checklist (lineage: Karpathy's three-layer model, adopted from the `agent-orchestration-app` charter). They're the _method_ — when something feels off, the question to reach for is "which layer is this?"
 
-- **Spec** — state the objective precisely enough that nothing is left to assume, with a measurable done-condition. For medallion work that means a concrete observable outcome ("`Arcane Expulsion` failures appear in `/failures` for log X after sync + rebuild"), never "improve the warehouse" or "clean up the projector." If you can't name the row, count, or UI state that proves it done, the spec isn't ready — plan it into Linear first (see the `~/dev` working agreement) and give a short rundown for pushback _before_ executing.
+- **Spec** — state the objective precisely enough that nothing is left to assume, with a measurable done-condition. For medallion work that means a concrete observable outcome ("`Arcane Expulsion` failures appear in `/failures` for log X after sync + rebuild"), never "improve the warehouse" or "clean up the projector." If you can't name the row, count, or UI state that proves it done, the spec isn't ready — plan it into tickets first (see the `~/dev` working agreement) and give a short rundown for pushback _before_ executing.
 - **Verifier** — close the loop with automated checks _plus evidence_, not an eyeball pass or an assertion. The evidence is what was actually observed (the failing→passing test, the fact-row count before/after a rebuild, the readiness diagnostic), not "looks done." `mix test` + `mix credo` (zero compile warnings) are the floor; real-data dogfooding through the medallion UI is the proof for anything touching facts/dimensions. A "done" without referenced evidence is not verified — use the `verify-before-claiming` skill.
 - **Environment** — enforce safety in code, not in prose. Branch before committing; commit/PR only when asked; never auto-merge; don't reintroduce legacy `public.mechanic_criteria` or analyzer-cache surfaces; bump failure-derivation stamps when fact semantics change so stale rows are mechanically detectable. A rule you merely intend to follow is not a boundary — a check or a guard is.
 
@@ -582,3 +583,9 @@ mix credo
 ```
 
 Feature tests fail with Wallaby `invalid session id` on this WSL host because the snap chromedriver cannot launch the `/snap/bin/chromium` wrapper from inside its namespace. Put a `google-chrome` symlink to `/snap/chromium/current/usr/lib/chromium-browser/chrome` in a directory under `~/snap/chromium/common/` and prepend that directory to `PATH` for the run. Parallel worktrees also need `MIX_TEST_PARTITION` and `TEST_PORT` set.
+
+<!-- BEGIN FOREMAN -->
+## Tickets
+
+Use `docket` for tickets and document paths. Run `docket check` after edits. See the globally linked `tickets` skill (`~/.agents/skills/tickets/SKILL.md`).
+<!-- END FOREMAN -->

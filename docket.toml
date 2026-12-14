@@ -1,0 +1,15 @@
+prefix = "we"
+
+[docs]
+allow = [
+  ".agents/skills/**/*.md",
+  ".gascity/**/*.md",
+  "GEMINI.md",
+  "GLOSSARY.md",
+  "medallion-refactor-second-opiion.md",
+  "docs/ai-analysis/**/*.md",
+  "docs/state-machines/**/*.md",
+  "we_go_next/priv/analysis/**/*.md",
+  "we_go_next/test/fixtures/**/*.md",
+]
+legacy = ["docs/historical", "docs/initiatives", "docs/research", "docs/sessions"]
