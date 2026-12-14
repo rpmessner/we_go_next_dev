@@ -2,11 +2,11 @@ defmodule WeGoNext.Gold.FactFailure.Builders.MissedInterrupt do
   @moduledoc """
   Emits failure rows for missed interrupt criteria.
 
-  Semantics: each unsuccessful interrupt opportunity for a matching spell is
+  Semantics: each completed cast window under a required interrupt rule is
   attributed to the raid sentinel rather than an individual player.
   """
 
-  @semantics_version 1
+  @semantics_version 2
 
   def semantics_version, do: @semantics_version
 
@@ -31,7 +31,8 @@ defmodule WeGoNext.Gold.FactFailure.Builders.MissedInterrupt do
        AND sc.mechanic_type = 'interrupt'
       JOIN gold.dim_player raid
         ON raid.player_guid = '#{raid_player_guid}'
-      WHERE io.success = FALSE
+      WHERE io.success = FALSE AND io.cast_started_ms IS NOT NULL
+        AND COALESCE(sc.threshold->>'must_interrupt', 'true') = 'true'
       GROUP BY e.encounter_dim_id, raid.id, sc.id
     )
     """

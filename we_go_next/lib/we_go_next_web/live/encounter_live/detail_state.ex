@@ -63,7 +63,7 @@ defmodule WeGoNextWeb.EncounterLive.DetailState do
   defp guard(:stale, ctx) do
     ctx.input
     |> Freshness.classify()
-    |> Map.take([:silver_deaths, :failures, :wipe_cause, :document])
+    |> Map.take([:silver_deaths, :interrupts, :failures, :wipe_cause, :document])
     |> Map.values()
     |> Enum.any?(&(&1 != :current))
   end

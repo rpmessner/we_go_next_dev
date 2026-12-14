@@ -326,7 +326,11 @@ defmodule WeGoNext.Gold.FailureSummary do
           criterion.spell_id == opportunity.interrupted_spell_id and
             criterion.mechanic_type == "interrupt" and criterion.active == true
       )
-      |> where([opportunity, encounter, criterion], opportunity.success == false)
+      |> where(
+        [opportunity, encounter, criterion],
+        opportunity.success == false and not is_nil(opportunity.cast_started_ms) and
+          fragment("COALESCE(?->>'must_interrupt', 'true') = 'true'", criterion.threshold)
+      )
       |> apply_criterion_scope()
       |> apply_silver_observation_filters(filters)
 

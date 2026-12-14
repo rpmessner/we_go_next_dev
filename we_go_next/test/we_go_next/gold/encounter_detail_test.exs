@@ -120,6 +120,7 @@ defmodule WeGoNext.Gold.EncounterDetailTest do
     insert_interrupt_opportunity!(encounter, %{
       target_npc_guid: "Creature-Caster",
       interrupted_spell_id: 777,
+      cast_started_ms: 1_200,
       opportunity_ms_into_fight: 2_000,
       success: false
     })
