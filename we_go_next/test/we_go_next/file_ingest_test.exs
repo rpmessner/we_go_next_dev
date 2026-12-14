@@ -30,6 +30,36 @@ defmodule WeGoNext.FileIngestTest do
     assert {:ok, 100} = FileIngest.run(file, :sync, &{:ok, &1.last_parsed_byte})
   end
 
+  test "successful parsing with a failed projection completes in failed", %{clf: file} do
+    # run/4 returns the writer result, not the terminal phase. Observe step/3
+    # only in this caller, without altering the adapter's return contract.
+    alias WeGoNext.FileIngest.Lifecycle
+    trace = :trace.session_create(:ingest_completion, self(), [])
+
+    try do
+      Code.ensure_loaded!(Lifecycle)
+      :trace.function(trace, {Lifecycle, :step, 3}, [{:_, [], [{:return_trace}]}], [])
+      result = {:ok, %{file: file, medallion_results: [{:error, :projection}]}}
+
+      caller =
+        Task.async(fn ->
+          :trace.process(trace, self(), true, [:call])
+          FileIngest.run(file, :sync, fn _ -> result end)
+        end)
+
+      pid = caller.pid
+      assert Task.await(caller) == result
+
+      assert_receive {:trace, ^pid, :call,
+                      {Lifecycle, :step, [:syncing, :complete, %{pending: true}]}}
+
+      assert_receive {:trace, ^pid, :return_from, {Lifecycle, :step, 3},
+                      {:ok, :failed, %{writers: 0}, [:fail]}}
+    after
+      :trace.session_destroy(trace)
+    end
+  end
+
   test "a second writer cannot enter while a file is claimed", %{clf: file} do
     parent = self()
 

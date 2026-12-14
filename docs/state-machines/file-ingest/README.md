@@ -4,7 +4,9 @@
 
 ## Checked model
 
-TLC explores 307 states and 1,300 steps. The monotonic-progress, single-writer, failed-pull, replay-bound, replay-recovery, and terminal-or-timeout rules hold. No deadlocks or counterexamples were found. The chart shows five file states and twelve arrows. It hides pull status, replay progress, and deadline ticks; 694 steps stay within a displayed state.
+TLC explores 307 states. The monotonic-progress, single-writer, failed-pull, replay-bound, replay-recovery, and terminal-or-timeout rules hold. No deadlocks or counterexamples were found.
+
+`Finish` means the writer returned `{:ok, result}`, not that every projection succeeded. An error in `medallion_results` marks the pull failed before `complete`. The lifecycle releases the writer in `failed`, preserving replay progress; the caller still receives the original result. The earlier TLC chart omits this edge; see `implementation.mmd` for both completion outcomes.
 
 The model bounds progress at two completed boundaries and the deadline at two ticks. `replay = 3` represents no replay cursor. It abstracts database locking, bytes, multiple pulls, task scheduling, and UI delivery. Deadline fairness assumes the runtime and PostgreSQL can execute. Source truncation and force-reimport deletion policy are outside the model.
 

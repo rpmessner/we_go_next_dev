@@ -2,13 +2,18 @@
 
 `FileWatcher` runs `FileWatchLifecycle` on `:gen_statem`. The table, generated
 [matrix](implementation-matrix.md), and [implementation chart](implementation.mmd)
-include explicit ignored pairs. [chart.mmd](chart.mmd) is the TLC projection.
+include explicit ignored pairs. [chart.mmd](chart.mmd) is an earlier TLC projection; use the implementation chart for current events.
 
 ## Model checks
 
 `Watch.tla` bounds the model to two ordered files and two quiet ticks (the idle
-deadline). Correct mode reaches 38 states / 233 edges. Agreement, NeverRevert,
-Restored, AutoOff and NoDeadlock hold.
+deadline). Correct mode reaches 42 states. Agreement, NeverRevert,
+Restored, AutoOff and deadlock freedom hold.
+
+A new selection can supersede a pending rotation. A stale return clears only
+model bookkeeping; the adapter forgets the monitor. A current partial failure
+adopts the claimed file before backoff. Directory discovery can start after
+stop or expiry, with a fresh deadline. Boot idle has no directory and no timer.
 
 `Legacy.cfg` enables unsafe reply acceptance. TLC finds both Agreement and
 NeverRevert violations on the same shortest path:
