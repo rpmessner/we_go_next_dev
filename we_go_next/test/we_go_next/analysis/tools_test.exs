@@ -204,7 +204,9 @@ defmodule WeGoNext.Analysis.ToolsTest do
     assert [%{name: "Mittwoch", class_id: 9, spec_id: 266, role: "dps"}] = result.data.roster
     assert [%{boss: "Sszorak"}] = Enum.map(result.data.pulls, &Map.take(&1, [:boss]))
     assert result.data.freshness.unimported_pull_ids == []
-    assert result.data.freshness.current_failure_derivation == 3
+
+    assert result.data.freshness.current_failure_derivation ==
+             WeGoNext.Gold.FactFailure.Derivation.current_version()
 
     assert Enum.any?(
              result.evidence,

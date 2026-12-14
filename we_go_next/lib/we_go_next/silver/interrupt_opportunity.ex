@@ -1,6 +1,7 @@
 defmodule WeGoNext.Silver.InterruptOpportunity do
   @moduledoc """
-  Silver projection row for a successful or missed interrupt opportunity.
+  One observed kick or watched completion. Only matched windows have start evidence;
+  a completion alone is not a miss.
   """
 
   use Ecto.Schema
@@ -8,12 +9,15 @@ defmodule WeGoNext.Silver.InterruptOpportunity do
 
   alias WeGoNext.Gold.DimEncounter
 
+  def current_version, do: 2
+
   @schema_prefix "silver"
 
   schema "interrupt_opportunity" do
     field(:target_npc_guid, :string)
     field(:interrupted_spell_id, :integer)
     field(:opportunity_ms_into_fight, :integer)
+    field(:cast_started_ms, :integer)
     field(:success, :boolean)
     field(:interrupter_guid, :string)
     field(:interrupting_spell_id, :integer)
@@ -32,6 +36,7 @@ defmodule WeGoNext.Silver.InterruptOpportunity do
       :interrupted_spell_id,
       :opportunity_ms_into_fight,
       :success,
+      :cast_started_ms,
       :interrupter_guid,
       :interrupting_spell_id
     ])

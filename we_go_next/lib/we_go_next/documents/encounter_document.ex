@@ -26,6 +26,8 @@ defmodule WeGoNext.Documents.EncounterDocument do
          schema_version: @schema_version,
          generated_at: Keyword.get(opts, :generated_at, DateTime.utc_now()),
          derivation_version: Derivation.current_version(),
+         silver_interrupt_derivation_version:
+           detail.encounter.silver_interrupt_derivation_version,
          silver_death_derivation_version: detail.encounter.silver_death_derivation_version,
          failure_derivation_version: detail.encounter.failure_derivation_version,
          wipe_cause_derivation_version: detail.encounter.wipe_cause_derivation_version,
@@ -165,6 +167,8 @@ defmodule WeGoNext.Documents.EncounterDocument do
 
   defp encode_interrupt_coverage(coverage) do
     %{
+      outcomes: coverage.outcomes,
+      explanation: WeGoNext.Gold.InterruptOutcomes.explanation(),
       spell_coverage:
         coverage
         |> Map.get(:spell_coverage, [])

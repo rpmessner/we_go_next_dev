@@ -28,6 +28,7 @@ defmodule WeGoNext.Gold.DimEncounter do
     field(:fight_time_ms, :integer)
     field(:start_byte, :integer)
     field(:end_byte, :integer)
+    field(:silver_interrupt_derivation_version, :integer)
     field(:silver_death_derivation_version, :integer)
     field(:silver_boss_health_derivation_version, :integer)
     field(:wipe_cause_derivation_version, :integer)

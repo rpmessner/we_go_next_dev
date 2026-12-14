@@ -48,7 +48,9 @@ defmodule WeGoNextWeb.AnalysisMCPTest do
              &("session_id" in &1["inputSchema"]["required"])
            )
 
-    assert Enum.find(tools, &(&1["name"] == "interrupts"))["description"] =~ "log_events"
+    assert Enum.find(tools, &(&1["name"] == "interrupts"))["description"] =~
+             "required interrupt rule"
+
     assert %{"result" => %{"prompts" => [%{"name" => "analysis-session"}]}} = rpc("prompts/list")
   end
 

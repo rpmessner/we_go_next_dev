@@ -51,7 +51,7 @@ defmodule WeGoNext.Silver.Projector do
       damage_taken_event: project_damage_taken_events(encounter_dim_id, indexed_events),
       damage_done: project_damage_done(encounter_dim_id, events, pet_owner_map(events)),
       death: project_deaths(encounter_dim_id, events, survival_action, death_window_ms),
-      interrupt_opportunity: project_interrupt_opportunities(encounter_dim_id, events),
+      interrupt_opportunity: project_interrupt_opportunities(encounter_dim_id, events, opts),
       debuff_application: project_debuff_applications(encounter_dim_id, events),
       defensive_buff_window: project_defensive_buff_windows(encounter_dim_id, events),
       survival_action: survival_action,
@@ -435,8 +435,9 @@ defmodule WeGoNext.Silver.Projector do
     }
   end
 
-  defp project_interrupt_opportunities(encounter_dim_id, events) do
-    interruptible_spell_ids = interruptible_spell_ids()
+  defp project_interrupt_opportunities(encounter_dim_id, events, opts) do
+    interruptible_spell_ids =
+      MapSet.union(Interrupts.spell_ids(), MapSet.new(Keyword.get(opts, :interrupt_spells, [])))
 
     {rows, _pending_casts} =
       Enum.reduce(events, {[], %{}}, fn event, {rows, pending_casts} ->
@@ -453,7 +454,8 @@ defmodule WeGoNext.Silver.Projector do
             pending_cast =
               %{
                 target_npc_guid: source_guid,
-                interrupted_spell_id: spell_id
+                interrupted_spell_id: spell_id,
+                cast_started_ms: time_ms(event)
               }
 
             {rows, Map.put(pending_casts, cast_key, pending_cast)}
@@ -465,6 +467,7 @@ defmodule WeGoNext.Silver.Projector do
               interrupted_spell_id: interrupted_spell_id,
               opportunity_ms_into_fight: time_ms(event),
               success: true,
+              cast_started_ms: get_in(pending_casts, [interrupt_key, :cast_started_ms]),
               interrupter_guid: source_guid,
               interrupting_spell_id: spell_id
             }
@@ -481,6 +484,7 @@ defmodule WeGoNext.Silver.Projector do
 
     rows
     |> Enum.reverse()
+    |> Enum.uniq_by(&{&1.opportunity_ms_into_fight, &1.target_npc_guid, &1.interrupted_spell_id})
     |> Enum.sort_by(&{&1.opportunity_ms_into_fight, &1.target_npc_guid, &1.interrupted_spell_id})
   end
 
@@ -511,10 +515,6 @@ defmodule WeGoNext.Silver.Projector do
 
         {[row | rows], pending_casts}
     end
-  end
-
-  defp interruptible_spell_ids do
-    Interrupts.spell_ids()
   end
 
   defp project_debuff_applications(encounter_dim_id, events) do
