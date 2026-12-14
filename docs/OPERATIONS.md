@@ -16,16 +16,15 @@ Open `http://localhost:4000`.
 ## Importing Logs
 
 1. Open `/settings`.
-2. Set the WoW logs directory, for example:
+2. Save the logs folder for one client. Replace `~` with your full home directory before pasting the path into Settings.
 
-   ```text
-   /mnt/e/World of Warcraft/_retail_/Logs
-   ```
+   - Retail: `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_retail_/Logs`
+   - Forever: `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Logs`
 
 3. Open `/`.
 4. Select a combat log and click **Import**.
 
-WoW Forever writes logs under `/mnt/e/World of Warcraft/_forever_/Logs`.
+Retail archives live in `warcraftlogsarchive/` inside the logs folder.
 Settings currently stores one `wow_logs_path` string, and the singleton watcher
 scans one directory. A second concurrently watched location is not supported.
 Whether to add multiple folders or keep manual switching is an operator product
@@ -448,7 +447,12 @@ code-defined raid catalogs, not active rules.
 
 The medallion build writes `encounters/<source_encounter_key>.json` and
 `index.json` through `WeGoNext.Documents.Store.FileSystem`. The frontend reads
-these files locally. To regenerate one pull:
+these files locally. A database restore does not restore `we_go_next/documents/`.
+If another checkout already has the matching files, set `DOCUMENTS_ROOT` to
+that directory before starting Phoenix. If the files are missing, run
+`mix wgn.rebuild_documents` from `we_go_next/` to regenerate all pulls.
+
+To regenerate one pull:
 
 ```bash
 mix wgn.rebuild_documents --encounter-id <encounter_dim_id>
