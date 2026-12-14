@@ -77,23 +77,19 @@ defmodule WeGoNext.Analysis.Startup do
   defp resolve_log(nil, []), do: {:error, "No imported logs are available."}
 
   defp resolve_log(value, logs) do
-    by_id =
-      case Integer.parse(value) do
-        {id, ""} -> Enum.filter(logs, &(&1.id == id))
-        _ -> []
-      end
-
     matches =
-      if by_id == [],
-        do:
+      case Integer.parse(value) do
+        {id, ""} ->
+          Enum.filter(logs, &(&1.id == id))
+
+        _ ->
+          fragment = String.downcase(value)
+
           Enum.filter(
             logs,
-            &String.contains?(
-              String.downcase(Path.basename(&1.file_path)),
-              String.downcase(value)
-            )
-          ),
-        else: by_id
+            &String.contains?(String.downcase(Path.basename(&1.file_path)), fragment)
+          )
+      end
 
     case matches do
       [log] -> {:ok, log}
@@ -139,6 +135,6 @@ defmodule WeGoNext.Analysis.Startup do
       end)
 
     "No Analysis session started. #{reason}\nRecent imported logs (date = last import, UTC):\n#{rows}\n" <>
-      "Choose one with log: <id> or a unique filename fragment; omit log for the latest import. boss is the first prompt argument, log is second."
+      "Choose one with log: <id> or a unique non-numeric filename fragment; omit log for the latest import. boss is the first prompt argument, log is second."
   end
 end
