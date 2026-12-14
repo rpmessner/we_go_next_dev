@@ -61,7 +61,7 @@ payload.
 
 | Field | Scope | Notes |
 |---|---|---|
-| `schema_version` | Public | Required for renderer compatibility. |
+| `schema_version` | Public | v3 adds impact, missing evidence and damage classification. Older documents render stale until regenerated. |
 | `generated_at` | Public | Required for stale-document diagnostics. |
 | `derivation_version` | Public | Existing failure derivation stamp; needed to detect stale failure facts. |
 | `source_encounter_key` | Public | Stable encounter identity and URL key. |
@@ -199,6 +199,7 @@ Rows are `silver.player_info` structs sorted by role/name.
 | `spell_name` | Public | Rendered. |
 | `total_damage` | Public | Rendered. |
 | `hits` | Public | Rendered. |
+| `classification` | Public | Pull-scoped catalog taxonomy: `key`, `label`, `actionability`, `fact_eligibility`. Unmatched spells use `unknown`. Suppressed rows stay visible with muted styling. |
 | `players_hit` | Public | Rendered. |
 | `max_hit` | Public | Rendered. |
 | `first_seen_ms` | Public | Not currently rendered, but useful for ordering/context. |
@@ -434,6 +435,8 @@ The document is character-agnostic: it should include all `players` and set
 | `code_defined` | Operator-only | Catalog authoring/readiness summary. |
 | `observed_only` | Operator-only | Catalog authoring/readiness summary. |
 
+`observed_mechanics.missing_evidence[]` (public, v3) lists `spell_id`, `spell_name` and `evidence_family` for catalog spells with no matching observed spell ID. Scope is boss, difficulty (unscoped applies to all), and pull start in `[valid_from, valid_until)`. An unknown start matches only undated entries. Absence from these projections does not prove a cast never occurred or that anyone failed. These rows do not increase observed counts.
+
 `observed_mechanics.mechanics[]`:
 
 | Field | Scope | Notes |
@@ -453,6 +456,7 @@ The document is character-agnostic: it should include all `players` and set
 | Field | Scope | Notes |
 |---|---|---|
 | `spell_name` | Public | Source observed name fallback. |
+| `top_players[]` | Public | Up to three targets with `player_name`, `damage_hits`, `debuff_applications`, `total_damage`. Rank by descending damage, hits, applications, then name and GUID ascending. GUIDs are not emitted. Empty without player impact. |
 | `damage_hits` | Public | Rendered through event count. |
 | `affected_players` | Public | Rendered through player count. |
 | `damage_source_count` | Public | Available. |
@@ -521,7 +525,7 @@ Current local frontend sections and their backing fields:
 | Overview pull signals | Death/failure/interrupt/damage/debuff/roster counts and top damage taken | Public. |
 | Overview roster | `roster[]` | Public. |
 | Mechanics summary | observed mechanic counts and failure counts | Mixed: public counts plus operator-only rule-readiness counts. |
-| Mechanics damage taken | `pull_review.damage_taken_spells[]`, matched to `observed_mechanics.mechanics[]` for category labels | Public labels; rule internals hidden. |
+| Mechanics damage taken | `pull_review.damage_taken_spells[].classification` | Public labels; rule internals hidden. |
 | Mechanics debuffs | `pull_review.debuffs` plus player-debuff toggle | Public. |
 | Mechanics encounter spells | `observed_mechanics.mechanics[]` | Public observation/fact values; operator-only catalog/criteria/status/diagnostics hidden. |
 | Damage summary | `pull_review.damage_done`, `pull_review.low_dps` | Public. |

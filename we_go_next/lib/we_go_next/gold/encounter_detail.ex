@@ -9,7 +9,16 @@ defmodule WeGoNext.Gold.EncounterDetail do
   import Ecto.Query
 
   alias WeGoNext.GameData.{Interrupts, Spells}
-  alias WeGoNext.Gold.{DeathSurvival, DimEncounter, DimMechanicCriterion, DimPlayer, FactFailure}
+
+  alias WeGoNext.Gold.{
+    DeathSurvival,
+    DimEncounter,
+    DimMechanicCriterion,
+    DimPlayer,
+    FactFailure,
+    ObservedMechanics
+  }
+
   alias WeGoNext.Repo
 
   alias WeGoNext.Silver.{
@@ -588,7 +597,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
     %{
       damage_done: damage_done,
       low_dps: low_dps_players(damage_done),
-      damage_taken_spells: damage_taken_spells(encounter.id),
+      damage_taken_spells: damage_taken_spells(encounter),
       debuffs: debuffs(encounter.id)
     }
   end
@@ -690,7 +699,9 @@ defmodule WeGoNext.Gold.EncounterDetail do
     end
   end
 
-  defp damage_taken_spells(encounter_dim_id) do
+  defp damage_taken_spells(%DimEncounter{id: encounter_dim_id} = encounter) do
+    catalog = ObservedMechanics.catalog_by_spell(encounter)
+
     DamageTakenEvent
     |> where([event], event.encounter_dim_id == ^encounter_dim_id)
     |> group_by([event], [event.spell_id, event.spell_name])
@@ -708,6 +719,12 @@ defmodule WeGoNext.Gold.EncounterDetail do
       row
       |> Map.update!(:total_damage, &integer_value/1)
       |> Map.update!(:hits, &integer_value/1)
+      |> Map.put(
+        :classification,
+        ObservedMechanics.classification(
+          get_in(catalog, [row.spell_id, :mechanic_type]) || :unknown
+        )
+      )
       |> Map.update!(:players_hit, &integer_value/1)
       |> Map.update!(:max_hit, &integer_value/1)
       |> Map.update!(:spell_name, fn name -> name || spell_name(row.spell_id) end)

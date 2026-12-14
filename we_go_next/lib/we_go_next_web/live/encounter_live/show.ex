@@ -50,7 +50,7 @@ defmodule WeGoNextWeb.EncounterLive.Show do
          |> assign(:roster, document.roster)
          |> assign(:deaths, document.deaths)
          |> assign(:survival_usage, Map.get(document, :survival_usage) || empty_survival_usage())
-         |> assign(:pull_review, document.pull_review)
+         |> assign(:pull_review, normalize_pull_review(document))
          |> assign(:failure_preview, normalize_failure_preview(document.failure_preview))
          |> assign(:interrupt_coverage, document.interrupt_coverage)
          |> assign(:observed_mechanics, normalize_observed_mechanics(document.observed_mechanics))
@@ -571,26 +571,26 @@ defmodule WeGoNextWeb.EncounterLive.Show do
                 </tr>
               </thead>
               <tbody>
-                <tr :for={spell <- @pull_review.damage_taken_spells} class="border-b border-zinc-700/60 last:border-0">
+                <tr :for={spell <- @pull_review.damage_taken_spells} id={"damage-spell-#{spell.spell_id}"} class={["border-b border-zinc-700/60 last:border-0", if(suppressed?(spell), do: "text-zinc-400", else: "text-zinc-300")]}>
                   <td class="px-4 py-3">
-                    <div class="font-medium text-zinc-100">
+                    <div class={["font-medium", !suppressed?(spell) && "text-zinc-100"]}>
                       <.wowhead_link spell_id={spell.spell_id} name={spell.spell_name} />
                     </div>
-                    <div class="text-xs text-zinc-500">Spell {spell.spell_id}</div>
+                    <div class="whitespace-nowrap text-xs text-zinc-500">Spell {spell.spell_id}</div>
                   </td>
                   <td class="px-4 py-3">
-                    <span class={mechanic_tag_class(mechanic_for_spell(@observed_mechanics.mechanics, spell.spell_id))}>
-                      {mechanic_tag_label(mechanic_for_spell(@observed_mechanics.mechanics, spell.spell_id))}
+                    <span class={["inline-block whitespace-nowrap", damage_tag_class(spell)]}>
+                      {damage_tag_label(spell)}
                     </span>
                   </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-zinc-300">
+                  <td class="px-4 py-3 text-right font-mono text-sm">
                     {format_number(spell.total_damage)}
                   </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-zinc-300">{spell.hits}</td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-zinc-300">
+                  <td class="px-4 py-3 text-right font-mono text-sm">{spell.hits}</td>
+                  <td class="px-4 py-3 text-right font-mono text-sm">
                     {spell.players_hit}
                   </td>
-                  <td class="px-4 py-3 text-right font-mono text-sm text-zinc-300">
+                  <td class="px-4 py-3 text-right font-mono text-sm">
                     {format_number(spell.max_hit)}
                   </td>
                 </tr>
@@ -699,6 +699,12 @@ defmodule WeGoNextWeb.EncounterLive.Show do
                       Spell {mechanic.spell_id}
                       <span :if={mechanic.boss_name}>&bull; {mechanic.boss_name}</span>
                     </div>
+                    <div :if={Map.get(mechanic.observed, :top_players, []) != []} id={"top-players-#{mechanic.spell_id}"} class="mt-2 text-xs text-zinc-400">
+                      <div class="font-medium text-zinc-300">Top affected players</div>
+                      <div :for={player <- mechanic.observed.top_players} class="whitespace-nowrap">
+                        {player.player_name} · {impact_label(player)}
+                      </div>
+                    </div>
                   </td>
                   <td class="px-4 py-3">
                     <span class={mechanic_tag_class(mechanic)}>
@@ -723,6 +729,18 @@ defmodule WeGoNextWeb.EncounterLive.Show do
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <section :if={Map.get(@observed_mechanics, :missing_evidence, []) != []} id="missing-evidence" class="rounded-lg border border-zinc-700 bg-zinc-800">
+          <div class="px-4 py-3">
+            <h3 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Missing evidence</h3>
+            <p class="text-sm text-zinc-400">These spells are expected for this boss but have no matching observations in this pull. This does not indicate a failure.</p>
+          </div>
+          <div :for={spell <- @observed_mechanics.missing_evidence} class="flex flex-wrap items-center gap-2 border-t border-zinc-700/60 px-4 py-2 text-sm text-zinc-300">
+            <.wowhead_link spell_id={spell.spell_id} name={spell.spell_name} />
+            <span class="text-xs text-zinc-400">Spell {spell.spell_id}</span>
+            <span class={untagged_tag_class()}>{format_mechanic_type(spell.evidence_family)}</span>
           </div>
         </section>
       </section>
@@ -1318,14 +1336,29 @@ defmodule WeGoNextWeb.EncounterLive.Show do
   defp document_state_banner(%{state: :fresh} = assigns), do: ~H""
 
   defp document_state_banner(%{state: {:stale, current_version}} = assigns) do
-    assigns = assign(assigns, :current_version, current_version)
+    document = assigns.document
+    schema = WeGoNext.Documents.EncounterDocument.schema_version()
+
+    stale_data =
+      document.derivation_version != current_version or
+        not WeGoNext.Freshness.current?(document, [:silver_deaths, :failures, :wipe_cause])
+
+    assigns =
+      assign(assigns,
+        current_version: current_version,
+        stale_schema: Map.get(document, :schema_version) != schema,
+        stale_data: stale_data
+      )
 
     ~H"""
     <section class="rounded-lg border border-yellow-800/70 bg-yellow-950/30 p-4">
       <h2 class="text-sm font-semibold uppercase tracking-wide text-yellow-200">
         Stale Encounter Document
       </h2>
-      <p class="mt-2 text-sm text-yellow-100">
+      <p :if={@stale_schema} class="mt-2 text-sm text-yellow-100">
+        Rebuild the encounter document to see the latest mechanic and damage details.
+      </p>
+      <p :if={@stale_data} class="mt-2 text-sm text-yellow-100">
         This document was generated with derivation version
         <span class="font-mono">{@document.derivation_version || "unknown"}</span>
         (the app expects <span class="font-mono">{@current_version}</span>).
@@ -1491,6 +1524,18 @@ defmodule WeGoNextWeb.EncounterLive.Show do
     )
   end
 
+  # Before schema 3, only the observed spell carried the classification.
+  defp normalize_pull_review(%{schema_version: version} = document) when version in [1, 2] do
+    classifications =
+      Map.new(document.observed_mechanics.mechanics, &{&1.spell_id, Map.get(&1, :classification)})
+
+    Map.update!(document.pull_review, :damage_taken_spells, fn spells ->
+      Enum.map(spells, &Map.put_new(&1, :classification, classifications[&1.spell_id]))
+    end)
+  end
+
+  defp normalize_pull_review(document), do: document.pull_review
+
   defp normalize_observed_mechanics(observed_mechanics) do
     Map.update(observed_mechanics, :mechanics, [], fn mechanics ->
       Enum.map(mechanics, fn mechanic ->
@@ -1595,8 +1640,30 @@ defmodule WeGoNextWeb.EncounterLive.Show do
     not is_nil(mechanic.catalog) or mechanic.criteria != [] or mechanic.facts.failure_count > 0
   end
 
-  defp mechanic_for_spell(mechanics, spell_id) do
-    Enum.find(mechanics, &(&1.spell_id == spell_id))
+  defp impact_label(player) do
+    [
+      if(player.damage_hits > 0,
+        do:
+          "#{pluralize_label(player.damage_hits, "hit")} · #{format_number(player.total_damage)} damage"
+      ),
+      if(player.debuff_applications > 0,
+        do: pluralize_label(player.debuff_applications, "application")
+      )
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" · ")
+  end
+
+  defp suppressed?(spell), do: get_in(spell, [:classification, :actionability]) == "suppressed"
+
+  defp damage_tag_label(%{classification: %{key: "unknown"}}), do: "Untagged"
+  defp damage_tag_label(%{classification: %{label: label}}), do: label
+  defp damage_tag_label(_), do: "Untagged"
+
+  defp damage_tag_class(spell) do
+    if get_in(spell, [:classification, :actionability]) in [nil, "unknown", "suppressed"],
+      do: untagged_tag_class(),
+      else: "rounded bg-sky-950 px-2 py-1 text-xs font-medium text-sky-300"
   end
 
   defp mechanic_tag_label(nil), do: "Untagged"
