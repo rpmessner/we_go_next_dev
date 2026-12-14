@@ -11,7 +11,7 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
 
   alias WeGoNext.{CombatLogFile, Repo}
   alias WeGoNext.Encounters.Encounter
-  alias WeGoNext.Gold.DimEncounter
+  alias WeGoNext.Gold.{DimEncounter, DimMechanicCriterion}
   alias WeGoNext.Silver.{DamageTaken, PlayerInfo, Projector}
   alias WeGoNext.Analysis.Tools.DamageTaken, as: DamageTool
   alias WeGoNext.Analysis.Tools.Interrupts
@@ -182,6 +182,42 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
       assert {:error, reason} = tool.run(%{"pulls" => [dim.id, id]}, context)
       assert reason =~ "session log"
     end
+  end
+
+  test "interrupts rechecks required versus optional rules for the same completed window", %{
+    context: context,
+    dim: dim
+  } do
+    rule =
+      Repo.insert!(
+        DimMechanicCriterion.changeset(%DimMechanicCriterion{}, %{
+          spell_id: 1_303_375,
+          spell_name: "Spew Venom",
+          mechanic_type: "interrupt",
+          boss_encounter_id: dim.wow_encounter_id,
+          threshold: %{}
+        })
+      )
+
+    path = Path.expand("../../fixtures/interrupt_outcomes_real_slice.txt", __DIR__)
+
+    {:ok, events} =
+      WeGoNext.CombatLogParser.parse_events(
+        path,
+        0,
+        File.stat!(path).size,
+        "9/6/2026 11:14:15.000-4"
+      )
+
+    {:ok, _} = WeGoNext.Silver.project_and_persist(dim, events: events)
+    args = %{"pulls" => [dim.id]}
+    assert {:ok, result} = Interrupts.run(args, context)
+    assert [%{outcome: "miss"}, %{outcome: "kick"}] = result.data.casts
+    assert result.data.outcomes == %{kick: 1, miss: 1, non_actionable: 0}
+    Repo.update!(Ecto.Changeset.change(rule, threshold: %{"must_interrupt" => false}))
+    assert {:ok, result} = Interrupts.run(args, context)
+    assert [%{outcome: "non_actionable"}, %{outcome: "kick"}] = result.data.casts
+    assert result.data.counts == %{kickable_casts: 1, kicks: 1, misses: 0}
   end
 
   test "unsupported completions are excluded and explained even on empty pages", %{

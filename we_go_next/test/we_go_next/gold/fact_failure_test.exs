@@ -194,6 +194,28 @@ defmodule WeGoNext.Gold.FactFailureTest do
       assert {:ok, %{inserted: 0}} = FactFailure.rebuild_for_encounter(encounter.id)
     end
 
+    test "legacy completion without start evidence stays excluded and old stamps are stale", %{
+      encounter: encounter
+    } do
+      dim = Repo.get!(DimEncounter, encounter.id)
+      assert WeGoNext.Freshness.current?(dim, :interrupts)
+
+      old =
+        Repo.update!(
+          Ecto.Changeset.change(dim,
+            silver_interrupt_derivation_version: 1,
+            failure_derivation_version: 3
+          )
+        )
+
+      assert %{interrupts: :stale, failures: :stale} = WeGoNext.Freshness.classify(old)
+      Repo.update_all(InterruptOpportunity, set: [cast_started_ms: nil])
+      assert {:ok, %{inserted: 0}} = FactFailure.rebuild_for_encounter(dim.id)
+      assert {:ok, doc} = WeGoNext.Documents.EncounterDocument.encode(dim.id)
+      assert doc.interrupt_coverage.outcomes == %{kick: 1, miss: 0, non_actionable: 1}
+      assert WeGoNext.Documents.stale?(doc)
+    end
+
     test "document separates kicks, misses and non-actionable completions when coverage changes",
          %{encounter: encounter, criterion: criterion} do
       assert {:ok, doc} = WeGoNext.Documents.EncounterDocument.encode(encounter.id)
