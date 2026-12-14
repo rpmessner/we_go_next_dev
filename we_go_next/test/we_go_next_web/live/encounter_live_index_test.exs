@@ -185,6 +185,30 @@ defmodule WeGoNextWeb.EncounterLiveIndexTest do
     assert Repo.get!(CombatLogFile, newer.id).watch_enabled
   end
 
+  @tag :tmp_dir
+  test "picker lists a relocated import once and flags missing files", %{conn: conn, tmp_dir: dir} do
+    user = Accounts.get_or_create_default_user()
+    {:ok, _} = Accounts.set_wow_logs_path(user, dir)
+    name = "WoWCombatLog-010126_010101.txt"
+    path = Path.join([dir, "warcraftlogsarchive", "Archive-" <> name])
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, "archived")
+    {:ok, attrs} = CombatLogFile.attrs_from_file(path, user.id)
+    old = "/old/" <> name
+
+    Repo.insert!(
+      CombatLogFile.changeset(%CombatLogFile{}, %{attrs | file_path: old, source: :live})
+    )
+
+    insert_combat_log!(user, "/old/WoWCombatLog-010226_010101.txt")
+
+    html = conn |> get(~p"/") |> html_response(200)
+    assert html =~ ~s(value="#{old}")
+    refute html =~ ~s(value="#{path}")
+    assert html =~ "Archive-#{name}"
+    assert html =~ "WoWCombatLog-010226_010101.txt — File missing"
+  end
+
   test "log dropdown contains imported and unimported discovered logs", %{conn: conn} do
     user = Accounts.get_or_create_default_user()
     dir = Path.join(System.tmp_dir!(), "wgn-home-logs-#{System.unique_integer([:positive])}")
