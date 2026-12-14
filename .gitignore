@@ -34,6 +34,9 @@ erl_crash.dump
 *.tmp
 *.temp
 
+# Build evidence stays local (docket document layout)
+builds/*/evidence/
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
