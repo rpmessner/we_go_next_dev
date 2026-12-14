@@ -5,7 +5,7 @@ type: task
 status: open
 priority: 3
 parent: we-cqa
-blocked_by: ["we-cqa.1","we-cqa.5","we-cqa.6","we-g18.1","we-g18.3","we-g18.5","we-g18.7"]
+blocked_by: []
 related: []
 supersedes: []
 discovered_from: null
@@ -26,3 +26,4 @@ A guard so a change to a state table re-checks its TLA+ model. The models in doc
 ## Notes
 - 2026-10-31 Ryan Messner: Widened (2026-10-31): the formal-verification guard covers every machine with a TLA+ model from epic we-g18 (ruleset, ingest, watch, question runner) as well as the phase 2 ones.
 - 2026-10-31 Ryan Messner: Widened (2026-10-31): the formal-verification guard covers every machine with a TLA+ model from epic we-g18 (ruleset, ingest, watch, question runner) as well as the phase 2 ones.
+- 2026-12-13 user: 2026-12-13 rationalization: all seven blockers are closed and were removed. This is the last open ticket in we-cqa. First acceptance line is an owner step: /create-formal-verification-skill is user-invoked.

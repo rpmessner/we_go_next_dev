@@ -2,7 +2,7 @@
 id: we-i2
 title: "2. Mechanic Classification System"
 type: epic
-status: in_progress
+status: closed
 priority: 1
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: ["linear-project"]
 created: 2026-06-28
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Taxonomy (we-18), code-defined catalog (we-17) and the avoidable observed-to-fact loop are delivered; we-19 closed as superseded. Catalog upkeep continues as per-raid tasks (we-sk0 style) and we-d8j. README: no change needed."
 ---
 
 Next. Mechanic taxonomy, evidence families, bespoke detectors, seed data, and avoidable-loop smoke test.

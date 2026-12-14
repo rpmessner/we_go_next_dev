@@ -2,7 +2,7 @@
 id: we-c5q
 title: "AI analysis layer: LLM agent over the logs, growing its Tools through use"
 type: epic
-status: open
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: ["wayfinder:map"]
 created: 2026-10-29
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Wayfinder map reached its destination: all 14 decision tickets closed, phase 1 built (we-xf4) and phase 2 built (we-cqa, one guard ticket left). The 'Not yet specified' list in the body (Auto-run, in-app retro, tier automation, routed selection, evaluation over time) stays as the record of unplanned future work. README: no change needed."
 ---
 
 ## Destination
