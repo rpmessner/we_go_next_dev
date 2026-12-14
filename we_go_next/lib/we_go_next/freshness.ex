@@ -26,6 +26,7 @@ defmodule WeGoNext.Freshness do
       silver_boss_health_derivation_version: WeGoNext.Silver.BossHealth.current_version(),
       failure_derivation_version: Derivation.current_version(),
       wipe_cause_derivation_version: FactWipeCause.current_version(),
+      schema_version: WeGoNext.Documents.EncounterDocument.schema_version(),
       derivation_version: Derivation.current_version()
     }
   end
@@ -38,8 +39,15 @@ defmodule WeGoNext.Freshness do
       boss_health: stamp(stamps, versions, :silver_boss_health_derivation_version),
       failures: stamp(stamps, versions, :failure_derivation_version),
       wipe_cause: stamp(stamps, versions, :wipe_cause_derivation_version),
-      document: stamp(stamps, versions, :derivation_version)
+      document: document_stamp(stamps, versions)
     }
+  end
+
+  defp document_stamp(stamps, versions) do
+    case stamp(stamps, versions, :derivation_version) do
+      :current -> stamp(stamps, versions, :schema_version)
+      status -> status
+    end
   end
 
   def current?(stamps, components) do

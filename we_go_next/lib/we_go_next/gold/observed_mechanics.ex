@@ -18,8 +18,9 @@ defmodule WeGoNext.Gold.ObservedMechanics do
     FactFailure
   }
 
+  alias WeGoNext.Mechanics.Taxonomy
   alias WeGoNext.Repo
-  alias WeGoNext.Silver.{DamageTakenEvent, DebuffApplication, InterruptOpportunity}
+  alias WeGoNext.Silver.{DamageTakenEvent, DebuffApplication, InterruptOpportunity, PlayerInfo}
 
   @type observed_row :: %{
           spell_id: integer(),
@@ -36,6 +37,7 @@ defmodule WeGoNext.Gold.ObservedMechanics do
   @type t :: %{
           encounter: DimEncounter.t(),
           mechanics: [observed_row()],
+          missing_evidence: [map()],
           counts: %{atom() => non_neg_integer()}
         }
 
@@ -50,7 +52,7 @@ defmodule WeGoNext.Gold.ObservedMechanics do
       observed = observed_by_spell(id)
       spell_ids = observed |> Map.keys() |> Enum.sort()
 
-      catalog = catalog_by_spell(encounter.wow_encounter_id)
+      catalog = catalog_by_spell(encounter)
       criteria = criteria_by_spell(spell_ids, encounter)
       facts = facts_by_spell(id, spell_ids)
 
@@ -73,6 +75,7 @@ defmodule WeGoNext.Gold.ObservedMechanics do
        %{
          encounter: encounter,
          mechanics: mechanics,
+         missing_evidence: missing_evidence(catalog, spell_ids),
          counts: counts(mechanics)
        }}
     else
@@ -82,10 +85,84 @@ defmodule WeGoNext.Gold.ObservedMechanics do
   end
 
   defp observed_by_spell(encounter_dim_id) do
+    players = top_players(encounter_dim_id)
+
     %{}
     |> merge_observed(damage_observations(encounter_dim_id))
     |> merge_observed(debuff_observations(encounter_dim_id))
     |> merge_observed(interrupt_observations(encounter_dim_id))
+    |> Map.new(fn {id, row} -> {id, Map.put(row, :top_players, Map.get(players, id, []))} end)
+  end
+
+  # Aggregate each channel before combining them: joining raw events multiplies hits.
+  defp top_players(id) do
+    damage =
+      from(d in DamageTakenEvent,
+        where: d.encounter_dim_id == ^id,
+        group_by: [d.spell_id, d.target_guid],
+        select: %{
+          spell_id: d.spell_id,
+          guid: d.target_guid,
+          name: max(d.target_name),
+          damage_hits: count(),
+          total_damage: sum(d.amount),
+          debuff_applications: 0
+        }
+      )
+
+    debuffs =
+      from(d in DebuffApplication,
+        where: d.encounter_dim_id == ^id,
+        group_by: [d.spell_id, d.target_guid],
+        select: %{
+          spell_id: d.spell_id,
+          guid: d.target_guid,
+          name: type(^nil, :string),
+          damage_hits: 0,
+          total_damage: 0,
+          debuff_applications: count()
+        }
+      )
+
+    damage
+    |> union_all(^debuffs)
+    |> subquery()
+    |> join(:left, [d], p in PlayerInfo,
+      on: p.encounter_dim_id == ^id and p.player_guid == d.guid
+    )
+    |> group_by([d, p], [d.spell_id, d.guid, p.player_name])
+    |> select([d, p], %{
+      spell_id: d.spell_id,
+      guid: d.guid,
+      player_name:
+        coalesce(fragment("NULLIF(?, '__UNKNOWN_PLAYER__')", p.player_name), max(d.name)),
+      damage_hits: sum(d.damage_hits),
+      total_damage: sum(d.total_damage),
+      debuff_applications: sum(d.debuff_applications)
+    })
+    |> Repo.all()
+    |> Enum.group_by(& &1.spell_id, &player_impact/1)
+    |> Map.new(fn {spell, players} ->
+      top =
+        players
+        |> Enum.sort_by(
+          &{-&1.total_damage, -&1.damage_hits, -&1.debuff_applications, &1.player_name, &1.guid}
+        )
+        |> Enum.take(3)
+        |> Enum.map(&Map.delete(&1, :guid))
+
+      {spell, top}
+    end)
+  end
+
+  defp player_impact(row) do
+    %{
+      guid: row.guid,
+      player_name: row.player_name || "Unknown player",
+      damage_hits: integer_value(row.damage_hits),
+      total_damage: integer_value(row.total_damage),
+      debuff_applications: integer_value(row.debuff_applications)
+    }
   end
 
   defp damage_observations(encounter_dim_id) do
@@ -232,10 +309,36 @@ defmodule WeGoNext.Gold.ObservedMechanics do
     }
   end
 
-  defp catalog_by_spell(wow_encounter_id) do
-    CurrentTier.mechanics()
-    |> Enum.filter(&(to_string(Map.get(&1, :boss_encounter_id)) == to_string(wow_encounter_id)))
+  @doc "Public taxonomy fields shared by mechanic and damage rows."
+  def classification(type) do
+    type |> Taxonomy.fetch!() |> Map.take([:key, :label, :actionability, :fact_eligibility])
+  end
+
+  defp missing_evidence(catalog, observed_ids) do
+    catalog
+    |> Map.drop(observed_ids)
+    |> Map.values()
+    |> Enum.map(&Map.take(&1, [:spell_id, :spell_name, :evidence_family]))
+    |> Enum.sort_by(&{&1.spell_name, &1.spell_id})
+  end
+
+  @doc "Catalog shared by observed and damage rows, scoped at pull start."
+  def catalog_by_spell(encounter, mechanics \\ CurrentTier.mechanics()) do
+    mechanics
+    |> Enum.filter(fn mechanic ->
+      mechanic.boss_encounter_id == encounter.wow_encounter_id and
+        Map.get(mechanic, :difficulty_id) in [nil, encounter.difficulty_id] and
+        valid_at?(mechanic, encounter.start_time)
+    end)
     |> Map.new(&{&1.spell_id, catalog_entry(&1)})
+  end
+
+  defp valid_at?(%{valid_from: nil, valid_until: nil}, _), do: true
+  defp valid_at?(_, nil), do: false
+
+  defp valid_at?(mechanic, time) do
+    (is_nil(mechanic.valid_from) or DateTime.compare(time, mechanic.valid_from) != :lt) and
+      (is_nil(mechanic.valid_until) or DateTime.compare(time, mechanic.valid_until) == :lt)
   end
 
   defp catalog_entry(mechanic) do
