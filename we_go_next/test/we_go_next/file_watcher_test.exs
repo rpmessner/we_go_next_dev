@@ -75,6 +75,34 @@ defmodule WeGoNext.FileWatcherTest do
     assert FileWatcher.current_file().id == second.id
   end
 
+  test "a new selection during rotation discards the pending reply", %{dir: dir, user: user} do
+    first = insert_live_log!(user, Path.join(dir, "WoWCombatLog-112725_120000.txt"))
+    assert :ok = FileWatcher.watch(first)
+    newest = insert_live_log!(user, Path.join(dir, "WoWCombatLog-112925_120000.txt"))
+    ref = make_ref()
+
+    # Hold the rotation at the task boundary so selection wins deterministically.
+    :sys.replace_state(FileWatcher, fn {:tracking, data} ->
+      {:ok, :rotating, data, [:rotate]} =
+        WeGoNext.FileWatchLifecycle.step(:tracking, :rotate, data)
+
+      {:rotating, %{data | sync_ref: ref, sync_kind: :rotate}}
+    end)
+
+    assert :ok = FileWatcher.watch(newest)
+    send(FileWatcher, {ref, {:ok, %{file: first, new_encounters: 0}}})
+    id = newest.id
+
+    assert {:tracking, %{clf: %{id: ^id, watch_enabled: true}, sync_ref: nil}} =
+             :sys.get_state(FileWatcher)
+  end
+
+  test "an idle watcher never arms expiry, even when the deadline is due" do
+    assert {:ok, :idle, data} = FileWatcher.init(restore: false, idle_timeout_ms: 0)
+    assert {:next_state, :idle, _, timers} = FileWatcher.handle_event(:info, :poll, :idle, data)
+    assert {{:timeout, :idle}, :infinity, :expire} in timers
+  end
+
   test "boot restores a durable enabled watch", %{dir: dir, user: user} do
     file = insert_live_log!(user, Path.join(dir, "WoWCombatLog-112725_120000.txt"))
     FileWatcher.watch(file)
@@ -181,6 +209,7 @@ defmodule WeGoNext.FileWatcherTest do
 
     Phoenix.PubSub.subscribe(WeGoNext.PubSub, "encounters")
 
+    assert {:idle_off, _} = :sys.get_state(FileWatcher)
     FileWatcher.watch_directory(dir, user.id)
     assert {:directory, %{logs_dir: ^dir}} = :sys.get_state(FileWatcher)
 

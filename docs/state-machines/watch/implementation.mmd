@@ -16,7 +16,6 @@ stateDiagram-v2
   backoff --> directory: retry [retry_directory]
   idle --> tracking: watch [candidate]
   idle --> idle_off: stop [always]
-  idle --> idle_off: expire [expired]
   directory --> tracking: watch [candidate]
   directory --> idle_off: stop [always]
   directory --> idle_off: expire [expired]

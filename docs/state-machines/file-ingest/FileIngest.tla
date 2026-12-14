@@ -22,8 +22,11 @@ Replay == /\ Busy /\ replay # 3 /\ replay < offset
 Project == /\ Busy /\ pull \in {"pending", "failed"}
            /\ pull' \in {"done", "failed"}
            /\ UNCHANGED <<phase, offset, previous, writers, age, replay>>
-Finish == /\ Busy /\ pull = "done" /\ (replay = 3 \/ replay = offset)
-          /\ phase' = "idle" /\ writers' = 0 /\ replay' = 3
+\* A successful writer result can contain a failed medallion projection.
+Finish == /\ Busy /\ pull \in {"done", "failed"} /\ (replay = 3 \/ replay = offset)
+          /\ writers' = 0
+          /\ IF pull = "done" THEN /\ phase' = "idle" /\ replay' = 3
+                              ELSE /\ phase' = "failed" /\ UNCHANGED replay
           /\ UNCHANGED <<offset, previous, pull, age>>
 Fail == /\ Busy /\ phase' = "failed" /\ writers' = 0
         /\ UNCHANGED <<offset, previous, pull, age, replay>>

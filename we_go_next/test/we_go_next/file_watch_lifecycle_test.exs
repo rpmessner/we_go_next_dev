@@ -8,6 +8,11 @@ defmodule WeGoNext.FileWatchLifecycleTest do
     end
   end
 
+  test "idle has no expiry deadline before a watch is armed" do
+    ctx = %{Machine.initial() | now: 1_800_000}
+    assert {:ok, :idle, ^ctx, []} = Machine.step(:idle, :expire, ctx)
+  end
+
   test "idle and retry deadlines are guarded by the table" do
     ctx = %{Machine.initial() | candidate: %{id: 1}, now: 10, retry_at: 20}
     {:ok, :tracking, ctx, _} = Machine.step(:idle, :watch, ctx)

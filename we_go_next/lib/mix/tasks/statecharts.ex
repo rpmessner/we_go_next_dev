@@ -39,7 +39,7 @@ defmodule Mix.Tasks.Statecharts do
 
     failures =
       Enum.flat_map(Enum.sort(@models), fn {path, table} ->
-        mode = if table in [nil, FileWatchLifecycle], do: "TLC only", else: "phase transitions"
+        mode = if is_nil(table), do: "TLC only", else: "phase transitions"
         Mix.shell().info("#{path}.tla (#{mode})")
         model = Path.join(docs, path)
         edges = check_model(model, table, tools)
@@ -117,7 +117,7 @@ defmodule Mix.Tasks.Statecharts do
 
   defp configs(QuestionLifecycle, name), do: [{name, true}, {"Codex", true}]
   defp configs(PageState, name), do: [{name, false}, {"Chart", true}]
-  defp configs(table, name), do: [{name, table not in [nil, FileWatchLifecycle]}]
+  defp configs(table, name), do: [{name, not is_nil(table)}]
 
   defp tlc!(tmp, {java, jar}, name, config, dump) do
     graph = if dump, do: ["-dump", "dot,actionlabels", config <> ".dot"], else: []
@@ -170,13 +170,9 @@ defmodule Mix.Tasks.Statecharts do
 
     golden = if File.read!(matrix) == table.matrix(), do: [], else: [matrix_changed: matrix]
 
-    if table == FileWatchLifecycle do
-      golden
-    else
-      transitions = Enum.flat_map(edges, &project(table, &1))
-      rows = Enum.reject(table.rows(), &outside_model?(table, &1))
-      golden ++ compare(transitions, rows)
-    end
+    transitions = Enum.flat_map(edges, &project(table, &1))
+    rows = Enum.reject(table.rows(), &outside_model?(table, &1))
+    golden ++ compare(transitions, rows)
   end
 
   # Normalise model actions, not destinations. The ingest Start action
@@ -201,12 +197,21 @@ defmodule Mix.Tasks.Statecharts do
   defp project(QuestionLifecycle, {from, "token_budget_exceeded", to}),
     do: [{from, "budget_exceeded", to}]
 
+  # Restart recreates the watcher; restore uses ordinary selection from idle.
+  defp project(FileWatchLifecycle, {_, "restart", _}), do: []
+  defp project(FileWatchLifecycle, {from, "select", to}), do: [{from, "watch", to}]
+  defp project(FileWatchLifecycle, {from, "return", to}), do: [{from, "success", to}]
+  defp project(FileWatchLifecycle, {from, "fail", to}), do: [{from, "failure", to}]
+  defp project(FileWatchLifecycle, {from, "tick", to}), do: [{from, "expire", to}]
+
   defp project(_, edge), do: [edge]
 
-  defp outside_model?(Ingest, {_, :complete, :always, _, _}), do: true
+  # Only local request tools enter calling_tool; see coverage.md for dispatch guards.
+  defp outside_model?(QuestionLifecycle, {:calling_tool, :api_error, :question, :failed, _}),
+    do: true
 
-  defp outside_model?(QuestionLifecycle, {:calling_tool, event, _, _, _})
-       when event in [:api_error, :budget_exceeded], do: true
+  defp outside_model?(QuestionLifecycle, {:calling_tool, :budget_exceeded, guard, :limit_hit, _})
+       when guard in [:request, :question], do: true
 
   defp outside_model?(_, _), do: false
 
