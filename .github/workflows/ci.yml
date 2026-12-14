@@ -56,6 +56,12 @@ jobs:
           zig version
           echo "ZIG_EXECUTABLE_PATH=$(command -v zig)" >> "$GITHUB_ENV"
 
+      # The Codex adapter tests launch the real CLI against an offline stub.
+      - name: Install Codex CLI
+        run: |
+          npm install --global @openai/codex@0.174.0
+          codex --version
+
       - name: Cache dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
