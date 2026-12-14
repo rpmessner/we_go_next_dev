@@ -53,8 +53,7 @@ defmodule WeGoNext.Analysis.Tools.PullSummary do
       deaths: document.counts.deaths,
       tracked_failures: document.failure_preview.counts,
       missed_kicks: Enum.sum(Enum.map(spells, & &1.missed_casts)),
-      interrupt_caveat:
-        "Interrupt silver overcounts opportunities and misses; verify with log_events.",
+      interrupt_caveat: WeGoNext.Gold.InterruptOutcomes.explanation(),
       low_damage_players: length(document.pull_review.low_dps),
       top_damage_taken: document.pull_review.damage_taken_spells |> List.first(),
       encounter_debuffs: length(debuffs),

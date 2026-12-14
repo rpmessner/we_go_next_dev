@@ -11,7 +11,7 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
 
   alias WeGoNext.{CombatLogFile, Repo}
   alias WeGoNext.Encounters.Encounter
-  alias WeGoNext.Gold.DimEncounter
+  alias WeGoNext.Gold.{DimEncounter, DimMechanicCriterion}
   alias WeGoNext.Silver.{DamageTaken, PlayerInfo, Projector}
   alias WeGoNext.Analysis.Tools.DamageTaken, as: DamageTool
   alias WeGoNext.Analysis.Tools.Interrupts
@@ -100,8 +100,8 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
 
     assert id == dim.id
     assert result.data.counts == %{kickable_casts: 1, kicks: 1, misses: 0}
-    assert result.data.caveat =~ "we-23"
-    assert result.data.caveat =~ "log_events"
+    assert result.data.outcomes == %{kick: 1, miss: 0, non_actionable: 0}
+    assert result.data.caveat =~ "required interrupt rule"
     assert Interrupts.description() =~ result.data.caveat
 
     assert [
@@ -184,11 +184,46 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
     end
   end
 
-  test "misses are presented unchanged with an explicit caveat even on empty pages", %{
+  test "interrupts rechecks required versus optional rules for the same completed window", %{
     context: context,
     dim: dim
   } do
-    # Faithful persisted observation: today's silver labels completed casts as misses.
+    rule =
+      Repo.insert!(
+        DimMechanicCriterion.changeset(%DimMechanicCriterion{}, %{
+          spell_id: 1_303_375,
+          spell_name: "Spew Venom",
+          mechanic_type: "interrupt",
+          boss_encounter_id: dim.wow_encounter_id,
+          threshold: %{}
+        })
+      )
+
+    path = Path.expand("../../fixtures/interrupt_outcomes_real_slice.txt", __DIR__)
+
+    {:ok, events} =
+      WeGoNext.CombatLogParser.parse_events(
+        path,
+        0,
+        File.stat!(path).size,
+        "9/6/2026 11:14:15.000-4"
+      )
+
+    {:ok, _} = WeGoNext.Silver.project_and_persist(dim, events: events)
+    args = %{"pulls" => [dim.id]}
+    assert {:ok, result} = Interrupts.run(args, context)
+    assert [%{outcome: "miss"}, %{outcome: "kick"}] = result.data.casts
+    assert result.data.outcomes == %{kick: 1, miss: 1, non_actionable: 0}
+    Repo.update!(Ecto.Changeset.change(rule, threshold: %{"must_interrupt" => false}))
+    assert {:ok, result} = Interrupts.run(args, context)
+    assert [%{outcome: "non_actionable"}, %{outcome: "kick"}] = result.data.casts
+    assert result.data.counts == %{kickable_casts: 1, kicks: 1, misses: 0}
+  end
+
+  test "unsupported completions are excluded and explained even on empty pages", %{
+    context: context,
+    dim: dim
+  } do
     Repo.insert!(%InterruptOpportunity{
       encounter_dim_id: dim.id,
       target_npc_guid: "Creature-miss",
@@ -198,8 +233,12 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
     })
 
     assert {:ok, result} = Interrupts.run(%{"pulls" => [dim.id]}, context)
-    assert [%{outcome: "miss", success: false, interrupter_guid: nil}] = result.data.casts
-    assert result.data.counts == %{kickable_casts: 1, kicks: 0, misses: 1}
+
+    assert [%{outcome: "non_actionable", success: false, interrupter_guid: nil}] =
+             result.data.casts
+
+    assert result.data.counts == %{kickable_casts: 0, kicks: 0, misses: 0}
+    assert result.data.outcomes.non_actionable == 1
     assert [%{timestamp: ~U[2026-07-19 15:38:38.049000Z], ms_into_fight: 2000}] = result.evidence
     Repo.delete_all(InterruptOpportunity)
     assert {:ok, empty} = Interrupts.run(%{"pulls" => [dim.id]}, context)
@@ -290,7 +329,7 @@ defmodule WeGoNext.Analysis.SilverToolsTest do
   defp drain(tool, args, context, result) do
     assert byte_size(Jason.encode!(result)) <= 8192
     rows = if tool == DamageTool, do: result.data, else: result.data.casts
-    if tool == Interrupts, do: assert(result.data.caveat =~ "log_events")
+    if tool == Interrupts, do: assert(result.data.caveat =~ "required interrupt rule")
 
     if result.truncated do
       assert {:ok, next} = tool.run(Map.put(args, "cursor", result.next_cursor), context)

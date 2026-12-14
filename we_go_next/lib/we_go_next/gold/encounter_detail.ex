@@ -8,8 +8,18 @@ defmodule WeGoNext.Gold.EncounterDetail do
 
   import Ecto.Query
 
-  alias WeGoNext.GameData.{Interrupts, Spells}
-  alias WeGoNext.Gold.{DeathSurvival, DimEncounter, DimMechanicCriterion, DimPlayer, FactFailure}
+  alias WeGoNext.GameData.Spells
+
+  alias WeGoNext.Gold.{
+    DeathSurvival,
+    DimEncounter,
+    DimMechanicCriterion,
+    DimPlayer,
+    FactFailure,
+    InterruptOutcomes,
+    ObservedMechanics
+  }
+
   alias WeGoNext.Repo
 
   alias WeGoNext.Silver.{
@@ -44,6 +54,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
             counts: %{atom() => non_neg_integer()}
           },
           interrupt_coverage: %{
+            outcomes: map(),
             spell_coverage: [map()],
             player_contributions: [map()]
           },
@@ -61,6 +72,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
   def get(id, opts \\ []) do
     with {:ok, id} <- parse_id(id),
          %DimEncounter{} = encounter <- Repo.get(DimEncounter, id) do
+      interrupts = interrupt_coverage(id)
       roster = roster(id)
       survival_rows = survival_actions(id)
       buff_windows = defensive_buff_windows(id)
@@ -68,12 +80,12 @@ defmodule WeGoNext.Gold.EncounterDetail do
       {:ok,
        %{
          encounter: encounter,
-         counts: counts(id),
+         counts: counts(id, interrupts.outcomes),
          roster: roster,
          deaths: deaths(id, roster, survival_rows, buff_windows),
          pull_review: pull_review(encounter, roster),
          failure_preview: failure_preview(id),
-         interrupt_coverage: interrupt_coverage(id),
+         interrupt_coverage: interrupts,
          personal_pull_summary:
            personal_pull_summary(encounter, roster, Keyword.get(opts, :character_name)),
          survival_usage: survival_usage(roster, survival_rows)
@@ -84,13 +96,13 @@ defmodule WeGoNext.Gold.EncounterDetail do
     end
   end
 
-  defp counts(encounter_dim_id) do
+  defp counts(encounter_dim_id, outcomes) do
     %{
       damage_taken_groups: count(DamageTaken, encounter_dim_id),
       damage_taken_events: count(DamageTakenEvent, encounter_dim_id),
       damage_done_groups: count(DamageDone, encounter_dim_id),
       deaths: count(Death, encounter_dim_id),
-      interrupt_opportunities: count_current_interrupt_opportunities(encounter_dim_id),
+      interrupt_opportunities: outcomes.kick + outcomes.miss,
       debuff_applications: count(DebuffApplication, encounter_dim_id),
       defensive_buff_windows: count(DefensiveBuffWindow, encounter_dim_id),
       players: count(PlayerInfo, encounter_dim_id),
@@ -101,18 +113,6 @@ defmodule WeGoNext.Gold.EncounterDetail do
   defp count(schema, encounter_dim_id) do
     schema
     |> where([row], row.encounter_dim_id == ^encounter_dim_id)
-    |> Repo.aggregate(:count)
-  end
-
-  defp count_current_interrupt_opportunities(encounter_dim_id) do
-    interrupt_spell_ids = Interrupts.spell_id_list()
-
-    InterruptOpportunity
-    |> where(
-      [row],
-      row.encounter_dim_id == ^encounter_dim_id and
-        row.interrupted_spell_id in ^interrupt_spell_ids
-    )
     |> Repo.aggregate(:count)
   end
 
@@ -588,7 +588,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
     %{
       damage_done: damage_done,
       low_dps: low_dps_players(damage_done),
-      damage_taken_spells: damage_taken_spells(encounter.id),
+      damage_taken_spells: damage_taken_spells(encounter),
       debuffs: debuffs(encounter.id)
     }
   end
@@ -690,7 +690,9 @@ defmodule WeGoNext.Gold.EncounterDetail do
     end
   end
 
-  defp damage_taken_spells(encounter_dim_id) do
+  defp damage_taken_spells(%DimEncounter{id: encounter_dim_id} = encounter) do
+    catalog = ObservedMechanics.catalog_by_spell(encounter)
+
     DamageTakenEvent
     |> where([event], event.encounter_dim_id == ^encounter_dim_id)
     |> group_by([event], [event.spell_id, event.spell_name])
@@ -708,6 +710,12 @@ defmodule WeGoNext.Gold.EncounterDetail do
       row
       |> Map.update!(:total_damage, &integer_value/1)
       |> Map.update!(:hits, &integer_value/1)
+      |> Map.put(
+        :classification,
+        ObservedMechanics.classification(
+          get_in(catalog, [row.spell_id, :mechanic_type]) || :unknown
+        )
+      )
       |> Map.update!(:players_hit, &integer_value/1)
       |> Map.update!(:max_hit, &integer_value/1)
       |> Map.update!(:spell_name, fn name -> name || spell_name(row.spell_id) end)
@@ -777,30 +785,26 @@ defmodule WeGoNext.Gold.EncounterDetail do
   end
 
   defp interrupt_coverage(encounter_dim_id) do
-    rule_failures = interrupt_rule_failures(encounter_dim_id)
-    visible_spell_ids = visible_interrupt_spell_ids(rule_failures)
+    rules = InterruptOutcomes.for_pull(encounter_dim_id)
+    required_ids = for {_, %{required: true, id: id}} <- rules, do: id
+    rule_failures = interrupt_rule_failures(encounter_dim_id, required_ids)
+    rows = InterruptOutcomes.observations(encounter_dim_id, rules)
 
     %{
-      spell_coverage:
-        interrupt_spell_coverage(encounter_dim_id, rule_failures, visible_spell_ids),
-      player_contributions: interrupt_player_contributions(encounter_dim_id, visible_spell_ids)
+      outcomes: InterruptOutcomes.counts(rows),
+      spell_coverage: interrupt_spell_coverage(rows, rule_failures, rules),
+      player_contributions: interrupt_player_contributions(encounter_dim_id, rules)
     }
   end
 
-  defp visible_interrupt_spell_ids(rule_failures) do
-    Interrupts.spell_id_list()
-    |> Kernel.++(Map.keys(rule_failures))
-    |> Enum.uniq()
-  end
-
-  defp interrupt_rule_failures(encounter_dim_id) do
+  defp interrupt_rule_failures(encounter_dim_id, required_ids) do
     FactFailure
     |> join(:inner, [failure], criterion in DimMechanicCriterion,
       on: criterion.id == failure.criterion_dim_id
     )
     |> where(
       [failure, criterion],
-      failure.encounter_dim_id == ^encounter_dim_id and criterion.mechanic_type == "interrupt"
+      failure.encounter_dim_id == ^encounter_dim_id and criterion.id in ^required_ids
     )
     |> select([failure, criterion], %{
       spell_id: criterion.spell_id,
@@ -820,27 +824,17 @@ defmodule WeGoNext.Gold.EncounterDetail do
     end)
   end
 
-  defp interrupt_spell_coverage(encounter_dim_id, rule_failures, visible_spell_ids) do
-    InterruptOpportunity
-    |> where(
-      [row],
-      row.encounter_dim_id == ^encounter_dim_id and row.interrupted_spell_id in ^visible_spell_ids
-    )
-    |> select([row], %{
-      interrupted_spell_id: row.interrupted_spell_id,
-      success: row.success,
-      target_npc_guid: row.target_npc_guid
-    })
-    |> Repo.all()
+  defp interrupt_spell_coverage(rows, rule_failures, rules) do
+    rows
+    |> Enum.reject(&(&1.outcome == :non_actionable))
     |> Enum.group_by(& &1.interrupted_spell_id)
     |> Enum.map(fn {spell_id, rows} ->
       rule_failure = Map.get(rule_failures, spell_id)
-      successes = Enum.count(rows, & &1.success)
-      misses = length(rows) - successes
+      %{kick: successes, miss: misses} = InterruptOutcomes.counts(rows)
 
       %{
         spell_id: spell_id,
-        spell_name: spell_name(spell_id, rule_failure),
+        spell_name: spell_name(spell_id, rules[spell_id]),
         total_opportunities: length(rows),
         successful_interrupts: successes,
         missed_casts: misses,
@@ -852,7 +846,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
     |> Enum.sort_by(&{-&1.total_opportunities, &1.spell_name, &1.spell_id})
   end
 
-  defp interrupt_player_contributions(encounter_dim_id, visible_spell_ids) do
+  defp interrupt_player_contributions(encounter_dim_id, rules) do
     InterruptOpportunity
     |> join(:left, [row], player in PlayerInfo,
       on:
@@ -862,7 +856,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
     |> where(
       [row, player],
       row.encounter_dim_id == ^encounter_dim_id and row.success == true and
-        not is_nil(row.interrupter_guid) and row.interrupted_spell_id in ^visible_spell_ids
+        not is_nil(row.interrupter_guid)
     )
     |> select([row, player], %{
       interrupter_guid: row.interrupter_guid,
@@ -887,7 +881,7 @@ defmodule WeGoNext.Gold.EncounterDetail do
         total_interrupts: length(rows),
         interrupted_spell_count:
           rows |> Enum.map(& &1.interrupted_spell_id) |> Enum.uniq() |> length(),
-        by_spell: interrupt_player_spell_counts(rows)
+        by_spell: interrupt_player_spell_counts(rows, rules)
       }
     end)
     |> Enum.sort_by(
@@ -895,13 +889,13 @@ defmodule WeGoNext.Gold.EncounterDetail do
     )
   end
 
-  defp interrupt_player_spell_counts(rows) do
+  defp interrupt_player_spell_counts(rows, rules) do
     rows
     |> Enum.group_by(& &1.interrupted_spell_id)
     |> Enum.map(fn {spell_id, spell_rows} ->
       %{
         spell_id: spell_id,
-        spell_name: spell_name(spell_id),
+        spell_name: spell_name(spell_id, rules[spell_id]),
         count: length(spell_rows)
       }
     end)

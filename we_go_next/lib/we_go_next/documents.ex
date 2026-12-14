@@ -110,7 +110,7 @@ defmodule WeGoNext.Documents do
   def current_death_derivation_version, do: DeathDerivation.current_version()
 
   def stale?(document) do
-    components = [:document, :silver_deaths, :failures, :wipe_cause]
+    components = [:document, :silver_deaths, :interrupts, :failures, :wipe_cause]
 
     not Freshness.current?(document, components) or live_stamps_stale?(document)
   end
@@ -123,9 +123,10 @@ defmodule WeGoNext.Documents do
         false
 
       encounter ->
-        not Freshness.current?(encounter, [:silver_deaths, :failures, :wipe_cause]) or
+        not Freshness.current?(encounter, [:silver_deaths, :interrupts, :failures, :wipe_cause]) or
           Enum.any?(
             [
+              :silver_interrupt_derivation_version,
               :silver_death_derivation_version,
               :failure_derivation_version,
               :wipe_cause_derivation_version

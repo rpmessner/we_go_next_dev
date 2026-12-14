@@ -100,12 +100,18 @@ build `1.60.1.69893`, and Midnight restrictions. It describes the then-beta fold
 Catalog metadata uses `product: "wow"`, `channel: "forever"` to identify the
 catalog, not to infer a release channel or classify imported logs.
 
-Current exact build, beta/live release channel, combat-log version and boss/spell
-IDs remain unknown until Thursday's probe (`we-g3h`). Those metadata fields are
-`nil`, and the boss/mechanic lists stay empty. This is catalog readiness, not
-proof that Forever file logs parse correctly. Confirm the log format before
-importing real Forever data or authoring rules; do not infer Classic semantics
-from the low interface number.
+### WoW Forever logs
+
+Use the same import steps as Retail. With Advanced Combat Logging on, the
+2026-12-13 Forever log reports build `1.60.1`, log version `22` and project `18`.
+It does not identify the release channel. Trash alone won't produce a pull.
+
+The Ragefire Chasm fixture (zone `389`) imports one Taragaman the Hungerer
+kill (`2733`, 13.692 s). Group size is five, but only Aughra appears. Expect
+2,063 damage done, 412 taken and no player deaths inside the pull. The killing
+Earth Shock lands 2 ms after `ENCOUNTER_END`, outside that total. The parser preserves ten
+talent triples and `1489` in the spec slot. That value has no Retail class
+mapping; don't infer a specialization from it. No Forever mechanics are active.
 
 ### Planned Durable Import Orchestration
 

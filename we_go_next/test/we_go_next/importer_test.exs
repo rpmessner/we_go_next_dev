@@ -44,6 +44,49 @@ defmodule WeGoNext.ImporterTest do
     {:ok, dir: dir, user: user}
   end
 
+  test "Forever imports the Taragaman kill with one observed player, not five", %{
+    dir: dir,
+    user: user
+  } do
+    log_path = Path.join(dir, "WoWCombatLog-121326_220536.txt")
+    File.cp!(fixture_path("forever_ragefire_chasm.txt"), log_path)
+
+    assert {:ok, %{new_encounters: 1, medallion_results: [{:ok, result}]}} =
+             Importer.import_log(log_path, user.id)
+
+    id = result.dim_encounter_id
+
+    assert %DimEncounter{
+             wow_encounter_id: "2733",
+             name: "Taragaman the Hungerer",
+             start_time: ~U[2026-12-13 22:12:49.724000Z],
+             end_time: ~U[2026-12-13 22:13:03.423000Z],
+             success: true,
+             fight_time_ms: 13_692,
+             group_size: 5,
+             difficulty_id: 1,
+             instance_id: "389"
+           } = Repo.get!(DimEncounter, id)
+
+    assert %PlayerInfo{
+             player_guid: "Player-6936-00683A3E",
+             player_name: "Aughra",
+             spec_id: 1489,
+             class_id: nil,
+             talents: talents
+           } =
+             Repo.get_by!(PlayerInfo, encounter_dim_id: id)
+
+    assert length(talents) == 10
+    done = Repo.all_by(DamageDone, encounter_dim_id: id)
+    taken = Repo.all_by(DamageTaken, encounter_dim_id: id)
+    assert Enum.sum_by(done, & &1.total_amount) == 2063
+    assert Enum.sum_by(taken, & &1.total_amount) == 412
+
+    # PARTY_KILL is in the pull; the boss UNIT_DIED is after END. No player died.
+    assert Repo.all_by(Death, encounter_dim_id: id) == []
+  end
+
   test "real M+ metadata is skipped and logged while boss pulls import", %{dir: dir, user: user} do
     log_path = Path.join(dir, "WoWCombatLog-041526_222621.txt")
     File.cp!(fixture_path("mplus_boundary_real_slice.txt"), log_path)

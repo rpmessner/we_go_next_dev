@@ -42,8 +42,10 @@ defmodule WeGoNext.Silver do
   def project_and_persist(%DimEncounter{} = dim_encounter, opts) do
     with {:ok, events} <- Keyword.fetch(opts, :events),
          true <- is_list(events),
-         projection <-
-           Projector.project(dim_encounter.id, events, Keyword.take(opts, [:death_window_ms])) do
+         spells = Map.keys(WeGoNext.Gold.InterruptOutcomes.for_pull(dim_encounter.id)),
+         projection_opts =
+           Keyword.put(Keyword.take(opts, [:death_window_ms]), :interrupt_spells, spells),
+         projection = Projector.project(dim_encounter.id, events, projection_opts) do
       persist_projection(dim_encounter.id, projection)
     else
       :error -> {:error, :events_required}
@@ -76,10 +78,15 @@ defmodule WeGoNext.Silver do
         )
       )
 
+      Repo.delete_all(
+        from(i in InterruptOpportunity, where: i.encounter_dim_id == ^encounter_dim_id)
+      )
+
       Repo.delete_all(from(b in BossHealth, where: b.encounter_dim_id == ^encounter_dim_id))
 
       Repo.update_all(from(d in DimEncounter, where: d.id == ^encounter_dim_id),
         set: [
+          silver_interrupt_derivation_version: InterruptOpportunity.current_version(),
           silver_death_derivation_version: DeathDerivation.current_version(),
           silver_boss_health_derivation_version: BossHealth.current_version()
         ]
@@ -157,7 +164,7 @@ defmodule WeGoNext.Silver do
               :interrupted_spell_id,
               :opportunity_ms_into_fight
             ],
-            [:success, :interrupter_guid, :interrupting_spell_id]
+            [:success, :cast_started_ms, :interrupter_guid, :interrupting_spell_id]
           ),
         debuff_application:
           insert_rows(

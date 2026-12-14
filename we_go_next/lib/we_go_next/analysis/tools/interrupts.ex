@@ -7,20 +7,21 @@ defmodule WeGoNext.Analysis.Tools.Interrupts do
   alias WeGoNext.Repo
   alias WeGoNext.Silver.{InterruptOpportunity, PlayerInfo}
 
-  @caveat "Interrupt silver currently overcounts opportunities and misses (we-23): these are overbroad NPC cast observations, not proven actionable kick assignments. Verify opportunity and miss counts with log_events; no assignment or kick-availability evidence is provided."
+  alias WeGoNext.Gold.InterruptOutcomes
 
   def name, do: "interrupts"
 
   def description,
     do:
       "Read silver kickable casts, kicks and misses for gold pull ids in the session log. Counts cover the current page only. Follow next_cursor with identical filters. " <>
-        @caveat
+        InterruptOutcomes.explanation()
 
   def input_schema, do: SilverPulls.schema()
 
   def run(args, context) do
     with {:ok, pulls} <- SilverPulls.select(args, context) do
       ids = Enum.map(pulls, & &1.pull_id)
+      rules = InterruptOutcomes.rules(ids)
       starts = Map.new(pulls, &{&1.pull_id, &1.start_time})
 
       rows =
@@ -42,6 +43,7 @@ defmodule WeGoNext.Analysis.Tools.Interrupts do
               interrupted_spell_id: i.interrupted_spell_id,
               opportunity_ms_into_fight: i.opportunity_ms_into_fight,
               success: i.success,
+              cast_started_ms: i.cast_started_ms,
               interrupter_guid: i.interrupter_guid,
               interrupter_name: p.player_name,
               interrupting_spell_id: i.interrupting_spell_id
@@ -49,7 +51,12 @@ defmodule WeGoNext.Analysis.Tools.Interrupts do
           )
         )
         |> Enum.map(fn row ->
-          data = Map.put(row, :outcome, if(row.success, do: "kick", else: "miss"))
+          data =
+            Map.put(
+              row,
+              :outcome,
+              InterruptOutcomes.classify(row, Map.get(rules, row.pull_id, %{}))
+            )
 
           evidence = %{
             pull_id: row.pull_id,
@@ -66,13 +73,18 @@ defmodule WeGoNext.Analysis.Tools.Interrupts do
   end
 
   defp render(casts) do
-    kicks = Enum.count(casts, & &1.success)
+    outcomes = InterruptOutcomes.counts(casts)
 
     %{
-      casts: casts,
+      casts: Enum.map(casts, &Map.update!(&1, :outcome, fn value -> Atom.to_string(value) end)),
+      outcomes: outcomes,
       counts_scope: "current_page",
-      counts: %{kickable_casts: length(casts), kicks: kicks, misses: length(casts) - kicks},
-      caveat: @caveat
+      counts: %{
+        kickable_casts: outcomes.kick + outcomes.miss,
+        kicks: outcomes.kick,
+        misses: outcomes.miss
+      },
+      caveat: InterruptOutcomes.explanation()
     }
   end
 

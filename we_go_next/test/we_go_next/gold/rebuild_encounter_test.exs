@@ -80,6 +80,7 @@ defmodule WeGoNext.Gold.RebuildEncounterTest do
 
     encounter
     |> Ecto.Changeset.change(
+      silver_interrupt_derivation_version: WeGoNext.Silver.InterruptOpportunity.current_version(),
       silver_death_derivation_version: WeGoNext.Silver.DeathDerivation.current_version()
     )
     |> Repo.update!()
