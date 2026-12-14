@@ -5,7 +5,7 @@ type: task
 status: open
 priority: 3
 parent: null
-blocked_by: []
+blocked_by: ["we-ii3"]
 related: []
 supersedes: []
 discovered_from: null
@@ -21,3 +21,6 @@ close_reason: null
 ## Acceptance criteria
 - A read-only resolver maps a stale catalog path to its current live/archive file (matching on filename stem + size or header), without rewriting provenance silently.
 - The UI or a mix task reports rows it cannot resolve.
+
+## Notes
+- 2026-12-13 user: 2026-12-13 rationalization: blocked on we-ii3. After the move to Omarchy every catalogued path is stale, not 10 of 29; decide there whether a restore rewrites paths before building a resolver.

@@ -20,3 +20,4 @@ Operator can play Forever from Thursday 2026-11-05. In Forever: Advanced Combat 
 
 ## Notes
 - 2026-10-31 Ryan Messner: Operator decision (2026-10-31): the app watches one folder, and for Forever it will be /mnt/e/World of Warcraft/_forever_/Logs. First probe step: set Settings > Logs Folder Path to that folder (no multi-folder feature).
+- 2026-12-13 user: 2026-12-13 rationalization: the Forever client now runs under Proton on this machine; its log folder is ~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Logs (the /mnt/e path above is gone). Checked today: that folder has no WoWCombatLog file yet. Still needs the owner in game with Advanced Combat Logging on.
