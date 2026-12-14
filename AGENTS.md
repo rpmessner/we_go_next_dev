@@ -124,7 +124,10 @@ Since you can't predict what mechanics cause problems during progression:
 
 ### Primary: WoW Combat Log (Used by Parser)
 
-**Location:** `/mnt/g/World of Warcraft/_retail_/Logs/WoWCombatLog-*.txt`
+- **Retail:** `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_retail_/Logs`
+- **Forever:** `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Logs`
+
+Live files match `WoWCombatLog-*.txt`. Look under `warcraftlogsarchive/` for `Archive-WoWCombatLog-*.txt`.
 
 This is the **only** data source the parser uses. These are raw combat log files written by the WoW game client in real-time during gameplay. Format:
 
@@ -300,7 +303,8 @@ we_go_next_dev/
 
 - **Repo Root**: `/home/rpmessner/dev/games/wow-addons/we_go_next_dev/`
 - **Phoenix App**: `/home/rpmessner/dev/games/wow-addons/we_go_next_dev/we_go_next/`
-- **Combat Logs**: `/mnt/g/World of Warcraft/_retail_/Logs/`
+- **Retail logs**: `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_retail_/Logs`
+- **Forever logs**: `~/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Logs`
 - **Session Logs**: `docs/sessions/`
 
 ### Documentation
