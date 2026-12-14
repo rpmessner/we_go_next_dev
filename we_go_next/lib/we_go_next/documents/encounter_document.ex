@@ -5,13 +5,13 @@ defmodule WeGoNext.Documents.EncounterDocument do
 
   alias WeGoNext.Gold.FactFailure.Derivation
   alias WeGoNext.Gold.{DimEncounter, EncounterDetail, ObservedMechanics}
-  alias WeGoNext.Mechanics.Taxonomy
   alias WeGoNext.RaidNights
 
   # 2: deaths carry survival context (window_events, window_ms/truncated,
   #    survival kit states + externals) and the survival_usage section exists.
   #    Renderers must degrade gracefully for version-1 documents.
-  @schema_version 2
+  # 3: top players, missing catalog evidence and classified damage rows.
+  @schema_version 3
 
   @doc """
   Encodes one encounter's current detail read models into the WE-25 contract.
@@ -213,6 +213,7 @@ defmodule WeGoNext.Documents.EncounterDocument do
   defp encode_observed_mechanics(observed_mechanics) do
     %{
       counts: encode_observed_counts(observed_mechanics.counts),
+      missing_evidence: observed_mechanics.missing_evidence,
       mechanics: Enum.map(observed_mechanics.mechanics, &encode_observed_mechanic/1)
     }
   end
@@ -231,24 +232,13 @@ defmodule WeGoNext.Documents.EncounterDocument do
       boss_name: mechanic.boss_name,
       observed: mechanic.observed,
       facts: mechanic.facts,
-      classification: public_classification(mechanic),
+      classification: ObservedMechanics.classification(classification_key(mechanic)),
       operator: %{
         catalog: mechanic.catalog,
         criteria: mechanic.criteria,
         rule_status: mechanic.rule_status,
         diagnostics: mechanic.diagnostics
       }
-    }
-  end
-
-  defp public_classification(mechanic) do
-    classification = Taxonomy.fetch!(classification_key(mechanic))
-
-    %{
-      key: classification.key,
-      label: classification.label,
-      actionability: classification.actionability,
-      fact_eligibility: classification.fact_eligibility
     }
   end
 

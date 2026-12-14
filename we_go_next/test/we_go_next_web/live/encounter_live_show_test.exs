@@ -287,6 +287,38 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
     refute html =~ "promotion"
   end
 
+  test "Mechanics keeps background damage visible but muted and separates missing evidence", %{
+    conn: conn
+  } do
+    write_fixture_document!("background", %{
+      pull_review: %{
+        damage_taken_spells: [
+          %{
+            spell_id: 101,
+            spell_name: "Background",
+            hits: 4,
+            players_hit: 2,
+            max_hit: 500,
+            total_damage: 900,
+            classification: %{
+              key: "unavoidable_background",
+              actionability: "suppressed",
+              label: "Unavoidable / background"
+            }
+          }
+        ]
+      },
+      observed_mechanics: %{
+        missing_evidence: [%{spell_id: 102, spell_name: "Void Fall", evidence_family: "cast"}]
+      }
+    })
+
+    {:ok, view, _} = live(conn, "/encounters/background?tab=mechanics")
+    assert has_element?(view, "tr.text-zinc-400", "Unavoidable / background")
+    assert has_element?(view, "tr.text-zinc-400", "900")
+    assert has_element?(view, "#missing-evidence", "Void Fall")
+  end
+
   test "keeps damage taken and debuff filters on mechanics tab", %{conn: conn} do
     encounter = insert_dim_encounter!()
     player = insert_dim_player!()
@@ -453,6 +485,53 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
     assert html =~ "Empty Encounter Document"
     assert html =~ "no roster, deaths, failures, damage review rows"
     assert html =~ "No player roster data exists for this pull yet."
+  end
+
+  test "schema 2 with current derivations remains readable but stale on Mechanics", %{conn: conn} do
+    write_fixture_document!("old-mechanics", %{
+      schema_version: 2,
+      pull_review: %{
+        damage_taken_spells: [
+          %{
+            spell_id: 101,
+            spell_name: "Blast",
+            hits: 1,
+            players_hit: 1,
+            max_hit: 100,
+            total_damage: 100
+          }
+        ]
+      },
+      observed_mechanics: %{
+        counts: %{observed_spells: 1},
+        mechanics: [
+          %{
+            spell_id: 101,
+            spell_name: "Blast",
+            boss_name: "Fixture Boss",
+            observed: %{
+              total_damage: 100,
+              damage_hits: 1,
+              debuff_applications: 0,
+              interrupt_opportunities: 0,
+              affected_players: 1,
+              debuffed_players: 0,
+              interrupt_target_count: 0
+            },
+            facts: %{failure_count: 0},
+            classification: %{key: "avoidable", label: "Avoidable", actionability: "actionable"},
+            operator: %{catalog: %{mechanic_type: "avoidable"}}
+          }
+        ]
+      }
+    })
+
+    {:ok, document} = Documents.fetch_encounter("old-mechanics")
+    {:ok, view, html} = live(conn, "/encounters/old-mechanics?tab=mechanics")
+    assert has_element?(view, "#damage-spell-101", "Avoidable")
+    assert html =~ "Stale Encounter Document"
+    assert html =~ "Rebuild the encounter document"
+    assert Documents.stale?(document)
   end
 
   test "reports an unstamped death projection as stale", %{conn: conn} do
@@ -908,7 +987,7 @@ defmodule WeGoNextWeb.EncounterLiveShowTest do
   defp write_fixture_document!(source_encounter_key, overrides \\ %{}) do
     document =
       %{
-        schema_version: 1,
+        schema_version: WeGoNext.Documents.EncounterDocument.schema_version(),
         generated_at: "2026-07-08T20:10:00Z",
         derivation_version: Documents.current_derivation_version(),
         silver_interrupt_derivation_version:

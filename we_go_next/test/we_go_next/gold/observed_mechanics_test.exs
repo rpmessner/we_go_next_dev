@@ -129,6 +129,78 @@ defmodule WeGoNext.Gold.ObservedMechanicsTest do
     assert catalog_row.observed.missed_interrupts == 0
   end
 
+  test "catalog scope matches boss, difficulty and half-open pull-start validity" do
+    time = ~U[2026-09-06 15:03:00Z]
+    encounter = %DimEncounter{wow_encounter_id: "3379", difficulty_id: 15, start_time: time}
+
+    entry =
+      WeGoNext.GameData.Raids.MidnightLairs.mechanics() |> Enum.find(&(&1.spell_id == 1_258_677))
+
+    catalog = [
+      %{entry | valid_from: time},
+      %{entry | spell_id: 2, valid_until: time},
+      %{entry | spell_id: 3, valid_from: DateTime.add(time, 1)},
+      %{entry | spell_id: 4, boss_encounter_id: "other"},
+      Map.put(%{entry | spell_id: 5}, :difficulty_id, 16),
+      Map.put(%{entry | spell_id: 6}, :difficulty_id, 15)
+    ]
+
+    assert Map.keys(ObservedMechanics.catalog_by_spell(encounter, catalog)) |> Enum.sort() == [
+             6,
+             1_258_677
+           ]
+
+    assert Map.keys(ObservedMechanics.catalog_by_spell(%{encounter | start_time: nil}, catalog)) ==
+             [6]
+  end
+
+  test "combines hits and applications once per target, with roster names for debuffs" do
+    encounter = insert_encounter!("3176", "Imperator Averzian", 16)
+
+    Repo.insert!(%WeGoNext.Silver.PlayerInfo{
+      encounter_dim_id: encounter.id,
+      player_guid: "Player-One",
+      player_name: "__UNKNOWN_PLAYER__",
+      detected_role: "dps"
+    })
+
+    Repo.insert!(%WeGoNext.Silver.PlayerInfo{
+      encounter_dim_id: encounter.id,
+      player_guid: "Player-Two",
+      player_name: "Two",
+      detected_role: "dps"
+    })
+
+    for guid <- ["Player-One", "Player-Two"], time <- [100, 200] do
+      insert_debuff_application!(encounter, %{
+        spell_id: 101,
+        target_guid: guid,
+        applied_at_ms_into_fight: time,
+        stack_count: 1
+      })
+    end
+
+    insert_damage_taken_event!(encounter, %{
+      combat_log_event_index: 1,
+      target_guid: "Player-One",
+      target_name: "One",
+      spell_id: 101,
+      spell_name: "Burn",
+      amount: 50,
+      occurred_at_ms_into_fight: 150
+    })
+
+    assert {:ok, %{mechanics: [row], missing_evidence: missing}} =
+             ObservedMechanics.for_encounter(encounter.id)
+
+    assert Enum.any?(missing, &(&1.spell_name == "Void Fall"))
+
+    assert [
+             %{player_name: "One", damage_hits: 1, total_damage: 50, debuff_applications: 2},
+             %{player_name: "Two", damage_hits: 0, total_damage: 0, debuff_applications: 2}
+           ] = row.observed.top_players
+  end
+
   test "for_encounter reports invalid and missing IDs" do
     assert {:error, :invalid_id} = ObservedMechanics.for_encounter("not-an-id")
     assert {:error, :not_found} = ObservedMechanics.for_encounter(999_999_999)
