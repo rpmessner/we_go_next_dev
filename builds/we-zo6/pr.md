@@ -33,7 +33,16 @@ Nothing to try by hand: the change is CI configuration. The checks on this pull 
   - an empty cached jar: checksum fails, exit 1 before the check runs
 - Re-run by the coordinator on the branch: `MIX_ENV=test mix statecharts` exit 0; `mix quality` exit 0 (7 features, 658 tests, 0 failures, 7 skipped).
 - The `actions/setup-java` pin matches tag v5.7.0 (checked against the GitHub API).
-- **Not verified yet:** the hosted runner itself (Java setup, cold download, cache save and restore). The first run on this pull request shows it. The coordinator will then push one temporary commit that breaks a table row, record the failing run, and revert it; both run links will be added here.
+- On the hosted runner, on this pull request:
+  - [clean run](https://github.com/rpmessner/we_go_next_dev/actions/runs/49212217965): cold download, `tla2tools.jar: OK`, `All 11 models checked; no transition or matrix mismatches.`, quality gate passed, cache saved.
+  - [broken-row run](https://github.com/rpmessner/we_go_next_dev/actions/runs/49212953509) (temporary commit `d1f6f7f`, reverted by `6a3e94d`): cache hit, checksum OK, the step failed with exit 1 and the quality gate was skipped:
+
+    ```
+    RulesetFlow WeGoNext.Rules.SyncFlow: {:model_only, {"sync", "succeeded", "done"}}
+    RulesetFlow WeGoNext.Rules.SyncFlow: {:table_only, {"sync", "succeeded", "failed"}}
+    ```
+  - The revert leaves no net change to the table. The branch then took main (with the we-rk8 model changes) and the latest run on this pull request is the result.
+- The statechart step took about 2.5 minutes on the runner (19 s locally): it compiles the test build that the quality gate then reuses.
 
 ## Merge Danger
 
