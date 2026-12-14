@@ -215,8 +215,9 @@ There is no MCP transport session id. Invoking `prompts/get` for
 Prompt arguments are positional: optional `boss` first, optional `log` second.
 Blank or whitespace-only values are absent. `log` accepts an imported
 `combat_log_files.id` string or a case-insensitive filename fragment (including
-numeric fragments such as `090626`). An exact imported id wins over filename
-matching. Without `log`, startup selects the latest non-null `last_parsed_at`,
+numeric fragments such as `090626`). An exact id in the log catalog wins over
+filename matching. An unimported id returns choices, not another log.
+Without `log`, startup selects the latest non-null `last_parsed_at`,
 breaking ties by log id. Unknown or ambiguous logs return ordinary prompt text,
 not protocol errors: no session is created, and the five most recent imports
 are listed with id, filename, last-import UTC date and encounter count. Unknown

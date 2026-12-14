@@ -2,11 +2,12 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
   use WeGoNextWeb.ConnCase, async: false
   alias WeGoNext.Analysis.{Session, ToolCall}
 
-  setup do
+  setup context do
     user = Repo.insert!(%WeGoNext.Accounts.User{name: "startup"})
 
     log =
       Repo.insert!(%WeGoNext.CombatLogFile{
+        id: context[:log_id],
         user_id: user.id,
         file_path: "/logs/Archive-090626.txt",
         last_parsed_at: ~U[2026-09-06 12:00:00Z]
@@ -33,8 +34,10 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
     assert Repo.one!(Session).boss == nil
   end
 
-  test "filename fragments and surrounding whitespace resolve imported logs", %{log: log} do
-    assert prompt(%{"log" => " 090626.txt ", "boss" => " Sszorak "}) =~ "# Between-pull method"
+  @tag log_id: 90_625
+  test "numeric filename fragments resolve when no log owns the id", %{log: log} do
+    refute Repo.get(WeGoNext.CombatLogFile, 90_626)
+    assert prompt(%{"log" => " 090626 ", "boss" => " Sszorak "}) =~ "# Between-pull method"
     assert Repo.one!(Session).combat_log_file_id == log.id
     assert Repo.one!(Session).boss == "Sszorak"
   end
