@@ -2,11 +2,12 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
   use WeGoNextWeb.ConnCase, async: false
   alias WeGoNext.Analysis.{Session, ToolCall}
 
-  setup do
+  setup context do
     user = Repo.insert!(%WeGoNext.Accounts.User{name: "startup"})
 
     log =
       Repo.insert!(%WeGoNext.CombatLogFile{
+        id: context[:log_id],
         user_id: user.id,
         file_path: "/logs/Archive-090626.txt",
         last_parsed_at: ~U[2026-09-06 12:00:00Z]
@@ -33,7 +34,9 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
     assert Repo.one!(Session).boss == nil
   end
 
-  test "filename fragments and surrounding whitespace resolve imported logs", %{log: log} do
+  @tag log_id: 90_625
+  test "numeric filename fragments resolve when no log owns the id", %{log: log} do
+    refute Repo.get(WeGoNext.CombatLogFile, 90_626)
     assert prompt(%{"log" => " 090626 ", "boss" => " Sszorak "}) =~ "# Between-pull method"
     assert Repo.one!(Session).combat_log_file_id == log.id
     assert Repo.one!(Session).boss == "Sszorak"
@@ -46,7 +49,7 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
       last_parsed_at: ~U[2026-09-07 12:00:00Z]
     })
 
-    for value <- ["Twin Fangs", "090626", "999999999999999999999999999999"] do
+    for value <- ["Twin Fangs", "090626.txt", "999999999999999999999999999999"] do
       text = prompt(%{"log" => value})
       assert text =~ "No Analysis session started"
       assert text =~ "Archive-090626.txt"
@@ -86,6 +89,8 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
     pending =
       Repo.insert!(%WeGoNext.CombatLogFile{user_id: log.user_id, file_path: "/logs/pending.txt"})
 
+    Repo.update!(Ecto.Changeset.change(log, file_path: "/logs/Archive-#{pending.id}.txt"))
+
     assert prompt(%{"log" => "pending"}) =~ "No Analysis session started"
     assert prompt(%{"log" => to_string(pending.id)}) =~ "No Analysis session started"
     assert Repo.aggregate(Session, :count) == 0
@@ -117,7 +122,7 @@ defmodule WeGoNextWeb.AnalysisStartupTest do
     assert %{"result" => %{"isError" => false, "content" => [%{"text" => json}]}} =
              rpc("tools/call", %{
                "name" => "start_session",
-               "arguments" => %{"boss" => "Sszorak", "log" => "090626"}
+               "arguments" => %{"boss" => "Sszorak", "log" => to_string(log.id)}
              })
 
     result = Jason.decode!(json)

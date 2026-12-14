@@ -73,33 +73,35 @@ defmodule WeGoNext.Analysis.Startup do
     end
   end
 
+  @bigint_range -9_223_372_036_854_775_808..9_223_372_036_854_775_807
+
   defp resolve_log(nil, [latest | _]), do: {:ok, latest}
   defp resolve_log(nil, []), do: {:error, "No imported logs are available."}
 
   defp resolve_log(value, logs) do
-    by_id =
-      case Integer.parse(value) do
-        {id, ""} -> Enum.filter(logs, &(&1.id == id))
-        _ -> []
-      end
-
     matches =
-      if by_id == [],
-        do:
-          Enum.filter(
-            logs,
-            &String.contains?(
-              String.downcase(Path.basename(&1.file_path)),
-              String.downcase(value)
-            )
-          ),
-        else: by_id
+      case Integer.parse(value) do
+        {id, ""} when id in @bigint_range ->
+          by_id = Enum.filter(logs, &(&1.id == id))
+
+          if by_id == [] and not Repo.exists?(from(l in CombatLogFile, where: l.id == ^id)),
+            do: filename_matches(value, logs),
+            else: by_id
+
+        _ ->
+          filename_matches(value, logs)
+      end
 
     case matches do
       [log] -> {:ok, log}
       [] -> {:error, "Unknown imported log #{inspect(value)}."}
       _ -> {:error, "Ambiguous log #{inspect(value)}; more than one imported filename matches."}
     end
+  end
+
+  defp filename_matches(value, logs) do
+    fragment = String.downcase(value)
+    Enum.filter(logs, &String.contains?(String.downcase(Path.basename(&1.file_path)), fragment))
   end
 
   defp resolve_boss(nil, _pulls), do: nil
