@@ -73,7 +73,7 @@ defmodule WeGoNext.ImporterTest do
              player_name: "Aughra",
              spec_id: nil,
              class_id: 7,
-             detected_role: "unknown",
+             detected_role: "tank",
              talents: talents
            } =
              Repo.get_by!(PlayerInfo, encounter_dim_id: id)

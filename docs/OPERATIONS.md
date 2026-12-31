@@ -112,7 +112,7 @@ kill (`2733`, 13.692 s). Group size is five, but only Aughra appears. Expect
 Earth Shock lands 2 ms after `ENCOUNTER_END`, outside that total. The parser
 preserves ten talent triples and `1489` in the spec slot. In Forever, this slot
 identifies class, not specialization. Silver records Aughra as Shaman, with no
-spec ID and an Unknown role. Force reimport previously imported Forever logs
+spec ID. Force reimport previously imported Forever logs
 for the corrected class names and colors in Encounter Details. No Forever
 mechanics are active.
 
@@ -126,9 +126,11 @@ logs matched all nine class IDs to class-specific casts.
 The same Paladin logs `1486` with Seal of Command and Repentance talents
 (line 747), and again with Holy Shield and Improved Righteous Fury talents
 (line 261350). The class code stays the same across builds. Talent ranks are
-preserved but aren't a declared role: the same Feral build can tank or deal
-damage. The client table's default DPS role and silver's melee-hit fallback
-are not used for these class-only snapshots. Retail spec mapping is unchanged.
+preserved but not read: the combatant line declares no role. Role therefore comes
+from the same melee-hit fallback as any player with no spec (the two players
+who took the most NPC melee damage are tanks, everyone else is Unknown). It
+can mislabel, as with solo Aughra. The client table's default DPS role is not
+used. Retail spec mapping is unchanged.
 
 ### Planned Durable Import Orchestration
 
