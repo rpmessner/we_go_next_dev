@@ -778,7 +778,17 @@ defmodule WeGoNext.Silver.Projector do
     |> Map.merge(class_info, fn _guid, player, class_data -> Map.merge(player, class_data) end)
     |> Enum.map(fn {guid, data} ->
       spec_id = Map.get(data, :spec_id)
-      class_id = Map.get(data, :class_id) || WowClass.class_from_spec(spec_id)
+
+      {class_id, spec_id, role} =
+        case WowClass.forever_class_from_combatant_id(spec_id) do
+          nil ->
+            class_id = Map.get(data, :class_id) || WowClass.class_from_spec(spec_id)
+            {class_id, spec_id, detected_role(spec_id, tank_guids, guid)}
+
+          class_id ->
+            # Receiving melee hits does not establish a role for a class-only snapshot.
+            {class_id, nil, "unknown"}
+        end
 
       %{
         encounter_dim_id: encounter_dim_id,
@@ -787,7 +797,7 @@ defmodule WeGoNext.Silver.Projector do
         class_id: class_id,
         spec_id: spec_id,
         item_level: Map.get(data, :item_level),
-        detected_role: detected_role(spec_id, tank_guids, guid),
+        detected_role: role,
         talents: Map.get(data, :talents)
       }
     end)
