@@ -2,7 +2,7 @@
 id: we-i4
 title: "4. Fact Semantics Expansion"
 type: epic
-status: in_progress
+status: open
 priority: 2
 parent: null
 blocked_by: []

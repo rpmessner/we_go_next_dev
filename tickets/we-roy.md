@@ -2,7 +2,7 @@
 id: we-roy
 title: "Resolve combat_log_files paths after logs move to the archive"
 type: task
-status: open
+status: closed
 priority: 3
 parent: null
 blocked_by: ["we-ii3"]
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-29
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "PR 24 merged 2026-12-14 (4b9ab11). Read-only resolver finds moved logs without rewriting recorded paths; the mix task reported Resolved 30/30 combat logs, 0 unresolved against the restored dev database. A real re-import and a live growing log were not verified: filed as a follow-up ticket."
 ---
 
 ## Why

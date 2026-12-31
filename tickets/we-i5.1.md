@@ -2,7 +2,7 @@
 id: we-i5.1
 title: "Encounter document: finish the observed-mechanic and damage-taken rows"
 type: task
-status: open
+status: closed
 priority: 3
 parent: we-i5
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-12-13
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "PR 20 merged. Encounter document schema 3: top three affected players per spell, missing catalog evidence, classified damage rows with muted background damage; coordinator re-ran mix quality (640 tests, 0 failures) and reviewed diff and screenshots. Stored documents read stale until mix wgn.rebuild_documents."
 ---
 
 Residue of we-27 and we-28, whose main scope was delivered by other work (death rows with killing blow, recap window and survival context; observed mechanics with affected players, counts, damage, evidence family and classification).

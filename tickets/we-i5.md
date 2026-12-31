@@ -2,7 +2,7 @@
 id: we-i5
 title: "5. Encounter Document Read Models"
 type: epic
-status: in_progress
+status: open
 priority: 2
 parent: null
 blocked_by: []

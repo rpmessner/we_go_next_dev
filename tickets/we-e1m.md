@@ -2,7 +2,7 @@
 id: we-e1m
 title: "Two analysis dock tests fail on main: dock expected gone after close"
 type: bug
-status: in_progress
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-12-14
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "PR 15 merged by the owner (f9d811b): the page objects now wait for LiveView to remove the dock and follow-up context. Both tests pass in CI on main and on every PR since (633 tests, 0 failures). The skills coordinator's build terminal, worktree and preview for it are gone."
 ---
 
 ## Context

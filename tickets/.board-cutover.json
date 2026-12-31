@@ -1,0 +1,925 @@
+{
+  "at": "2026-12-31T01:39:26.393304652Z",
+  "moves": {
+    "we-10": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-11": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-12": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-13": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-14": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-15": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-16": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-17": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-18": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-19": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-20": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-21": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-22": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-23": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-24": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-25": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-26": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-27": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-28": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-29": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-293": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-30": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-31": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-32": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-33": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-34": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-35": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-36": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-37": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-38": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-39": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-40": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-41": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-5": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-5v4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-6": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-6l9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-7": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.10": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.11": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.12": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.13": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.14": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.2": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.5": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.6": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.7": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-c5q.9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.10": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.11": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.12": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.13": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.14": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.15": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.2": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.5": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.6": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.7": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-cqa.9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-d3u": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-dla": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-e1m": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.10": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.11": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.12": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.2": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.5": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.6": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.7": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g18.9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-g3h": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-i5.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-ii3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-j3l": {
+      "from": "in_progress",
+      "column": "blocked",
+      "cause": "wait",
+      "actor": "coordinator",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Waiting for the owner step",
+      "wait_target": "we-s-hold-we-j3l-1797219019859198577"
+    },
+    "we-jl8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-kbn": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-p7i": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-r85": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-rk8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-roy": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sfg.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sfg.2": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sfg.3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sfg.4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sja": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-sk0": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-u3s": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-w8t": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-wc8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-x0h": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.1": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.2": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.3": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.4": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.5": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.6": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.7": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-xf4.8": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-yv9": {
+      "from": "backlog",
+      "column": "done",
+      "cause": "close_without_delivery",
+      "actor": "owner",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Closed ticket"
+    },
+    "we-zo6": {
+      "from": "in_progress",
+      "column": "review",
+      "cause": "hand_off",
+      "actor": "worker",
+      "at": "2026-12-31T01:39:26.393304652Z",
+      "public_reason": "Open pull request",
+      "pull": "https://github.com/rpmessner/we_go_next_dev/pull/26"
+    }
+  },
+  "previous_waits": {
+    "we-j3l": {
+      "reason": "Needs logs from at least three Forever characters of different classes. With /clo on (or Blizzard's /combatlog), pull any one boss on each of three different-class characters, note each one's class and spec here, then mark done",
+      "waits_on": "owner"
+    }
+  }
+}

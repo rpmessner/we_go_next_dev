@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "pull": "https://github.com/rpmessner/we_go_next_dev/pull/28",
+      "head": "4cc0186d23285b0309e0819ed89a087cb9fb6bdd",
+      "result": "pass",
+      "commands": [
+        "export PATH=\"$(printf %s \"$PATH\" | tr ':' '\\n' | grep -v '/rel/foreman' | paste -sd:)\"; unset ROOTDIR BINDIR EMU PROGNAME; cd we_go_next && export MIX_ENV=test MIX_DEPS_PATH=/home/rpmessner/dev/games/wow-addons/we_go_next_dev/we_go_next/deps MIX_TEST_PARTITION=_we_j3l_q TEST_PORT=4375 MISE_ZIG_VERSION=0.15.2 && mise exec -- mix do format --check-formatted + zig.get + compile --warnings-as-errors + credo --only warning + ecto.create --quiet + ecto.migrate --quiet + test test/we_go_next test/we_go_next_web test/mix test/we_go_next_test.exs"
+      ],
+      "at": "2026-12-31T15:53:34.151983276Z"
+    }
+  ]
+}

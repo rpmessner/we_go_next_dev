@@ -1,0 +1,9 @@
+{
+  "intro": "A completed cast only counts as a missed kick when a rule requires the interrupt. Compare the same six real log lines under two test rules. Neither rule assigns blame to a player.",
+  "seed": ["cd we_go_next && bash tmp/we23_seed.sh"],
+  "steps": [
+    {"say":"Open the required Spew Venom pull", "changed":"The missed kick total excludes unrelated casts.", "do":["goto /encounters/we23-required", "wait button[phx-value-tab=interrupts]"], "see":"One missed kick and one failure.", "check":"button[phx-value-tab=interrupts]"},
+    {"say":"Check spell and player coverage", "changed":"A kick and a completed cast are two distinct opportunities.", "do":["goto /encounters/we23-required?tab=interrupts", "wait tbody tr:has(td:nth-child(6))"], "see":"Spew Venom: two opportunities, one interrupt, one missed kick. Saveenó gets credit for one kick.", "check":"tbody tr:has(td:nth-child(6))"},
+    {"say":"Compare the optional rule", "changed":"The completed cast is excluded, not a missed kick.", "do":["goto /encounters/we23-optional?tab=interrupts", "wait #excluded-interrupts"], "see":"One exclusion, one interrupt, zero misses and zero failures.", "check":"#excluded-interrupts"}
+  ]
+}

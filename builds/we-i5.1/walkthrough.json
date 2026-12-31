@@ -1,0 +1,9 @@
+{
+  "intro":"The Mechanics tab now names the players most affected by each spell and distinguishes missing evidence from failures. This example uses a selected-event slice of Nymrissa Wavecaller. The last step uses a separate simulated background label, not a catalog change.",
+  "seed":["cd we_go_next && MIX_TEST_PARTITION=_wgn_docrows TEST_PORT=4072 PREVIEW=1 mix run ../../we_go_next_dev/builds/we-i5.1/seed.exs"],
+  "steps":[
+    {"say":"Check who took the most damage","changed":"Encounter Spells lists up to three players per spell.","do":["goto /encounters/raid-catalog-435?tab=mechanics#top-players-1258677","wait #top-players-1258677"],"see":"Saveenó took 1.1M damage from two Swirling Whirlpools hits, ahead of Wispless with three hits.","check":"#top-players-1258677"},
+    {"say":"Check spells with no observations","changed":"Expected spells without matching evidence appear separately from failures.","do":["goto /encounters/raid-catalog-435?tab=mechanics#missing-evidence","wait #missing-evidence"],"see":"Iceblade Flurry appears with its cast and damage spell IDs under Missing evidence.","check":"#missing-evidence"},
+    {"say":"Compare simulated background damage","changed":"A suppressed catalog label mutes the row without hiding any damage.","do":["goto /encounters/background-demo?tab=mechanics#damage-spell-1258677","wait #damage-spell-1260843"],"see":"Abyssal Rain has a gray Unavoidable / background label here only. Swirling Whirlpools remains Avoidable.","check":"#damage-spell-1260843.text-zinc-400"}
+  ]
+}

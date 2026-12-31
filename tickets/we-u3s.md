@@ -2,7 +2,7 @@
 id: we-u3s
 title: "Move ticket tracking to docket"
 type: chore
-status: in_progress
+status: closed
 priority: 1
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-12-13
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "PR 16 merged by the owner (20dbb4f). docket.toml and tickets/ are on main, .beads is gone, pre-commit runs docket check, AGENTS.md names docket, and the repo is in the owner's docket window config (PR 18 was approved on its Pull requests screen and the merge notice reached this coordinator)."
 ---
 
 The repo has `tickets/` from an uncommitted foreman adoption but no `docket.toml`, so questions, holds and coordinator wakes do not work here.
