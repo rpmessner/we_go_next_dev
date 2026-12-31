@@ -5,7 +5,7 @@ description: Use when changing WeGoNext.StateTable, a transition table, a TLA+ m
 
 # Check statecharts
 
-From `we_go_next/`, with the worktree's test partition and port set:
+CI runs this check in the Quality job on pull requests and pushes to `main`. To reproduce it from `we_go_next/`, set the worktree's test partition and port, then run:
 
 ```sh
 MIX_ENV=test mix statecharts
