@@ -109,9 +109,28 @@ It does not identify the release channel. Trash alone won't produce a pull.
 The Ragefire Chasm fixture (zone `389`) imports one Taragaman the Hungerer
 kill (`2733`, 13.692 s). Group size is five, but only Aughra appears. Expect
 2,063 damage done, 412 taken and no player deaths inside the pull. The killing
-Earth Shock lands 2 ms after `ENCOUNTER_END`, outside that total. The parser preserves ten
-talent triples and `1489` in the spec slot. That value has no Retail class
-mapping; don't infer a specialization from it. No Forever mechanics are active.
+Earth Shock lands 2 ms after `ENCOUNTER_END`, outside that total. The parser
+preserves ten talent triples and `1489` in the spec slot. In Forever, this slot
+identifies class, not specialization. Silver records Aughra as Shaman, with no
+spec ID. Force reimport previously imported Forever logs
+for the corrected class names and colors in Encounter Details. No Forever
+mechanics are active.
+
+The [Forever 1.60.1.71619 client table](https://wago.tools/db2/ChrSpecialization/csv?build=1.60.1.71619)
+has one row per class. In `WoWCombatLog-122026_213837.txt`, same-pull casts
+confirm Mage (`1482`, Arcane Explosion, combatant line 751), Druid (`1484`, Cat
+Form and Rejuvenation, line 736), Hunter (`1485`, Auto Shot, line 738), and
+Priest (`1487`, Flash Heal and Power Word: Shield, line 737). The local Forever
+logs matched all nine class IDs to class-specific casts.
+
+The same Paladin logs `1486` with Seal of Command and Repentance talents
+(line 747), and again with Holy Shield and Improved Righteous Fury talents
+(line 261350). The class code stays the same across builds. Talent ranks are
+preserved but not read: the combatant line declares no role. Role therefore comes
+from the same melee-hit fallback as any player with no spec (the two players
+who took the most NPC melee damage are tanks, everyone else is Unknown). It
+can mislabel, as with solo Aughra. The client table's default DPS role is not
+used. Retail spec mapping is unchanged.
 
 ### Planned Durable Import Orchestration
 

@@ -20,6 +20,20 @@ defmodule WeGoNext.WowClass do
   @demon_hunter 12
   @evoker 13
 
+  # Forever has one ChrSpecialization row per playable class, not per talent build.
+  # https://wago.tools/db2/ChrSpecialization/csv?build=1.60.1.71619
+  @forever_combatant_classes %{
+    1482 => @mage,
+    1484 => @druid,
+    1485 => @hunter,
+    1486 => @paladin,
+    1487 => @priest,
+    1488 => @rogue,
+    1489 => @shaman,
+    1490 => @warlock,
+    1491 => @warrior
+  }
+
   # Spec ID -> Class ID mapping
   # See: https://wowpedia.fandom.com/wiki/SpecializationID
   @spec_to_class %{
@@ -288,6 +302,9 @@ defmodule WeGoNext.WowClass do
     # Teal - 33937F
     @evoker => "text-teal-500"
   }
+
+  @doc "Returns the class carried in Forever's COMBATANT_INFO specialization slot."
+  def forever_class_from_combatant_id(id), do: Map.get(@forever_combatant_classes, id)
 
   @doc """
   Returns the class ID for a given spec ID.

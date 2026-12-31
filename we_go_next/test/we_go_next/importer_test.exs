@@ -71,8 +71,9 @@ defmodule WeGoNext.ImporterTest do
     assert %PlayerInfo{
              player_guid: "Player-6936-00683A3E",
              player_name: "Aughra",
-             spec_id: 1489,
-             class_id: nil,
+             spec_id: nil,
+             class_id: 7,
+             detected_role: "tank",
              talents: talents
            } =
              Repo.get_by!(PlayerInfo, encounter_dim_id: id)

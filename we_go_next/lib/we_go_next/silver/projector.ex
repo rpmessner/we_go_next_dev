@@ -778,7 +778,12 @@ defmodule WeGoNext.Silver.Projector do
     |> Map.merge(class_info, fn _guid, player, class_data -> Map.merge(player, class_data) end)
     |> Enum.map(fn {guid, data} ->
       spec_id = Map.get(data, :spec_id)
-      class_id = Map.get(data, :class_id) || WowClass.class_from_spec(spec_id)
+
+      {class_id, spec_id} =
+        case WowClass.forever_class_from_combatant_id(spec_id) do
+          nil -> {Map.get(data, :class_id) || WowClass.class_from_spec(spec_id), spec_id}
+          class_id -> {class_id, nil}
+        end
 
       %{
         encounter_dim_id: encounter_dim_id,
